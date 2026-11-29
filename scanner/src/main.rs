@@ -3551,6 +3551,48 @@ mod tests {
     }
 
     #[test]
+    fn record_export_boundary_names_the_record_it_publishes() {
+        // #143: a boundary function returning a record's own wire form. The
+        // finding is right — the annotation names no shape — but the class that
+        // names the shape is the one the body builds, so the message must name
+        // it and ask for the record, not send the reader looking for a class
+        // that already exists.
+        let f = scan_src(include_str!(
+            "../../tests/fixtures/rust/record_export_boundary_names_the_record__01.py"
+        ));
+        let r: Vec<&Finding> = f.iter().filter(|x| x.kind == "record-shape").collect();
+        assert_eq!(r.len(), 1, "{f:?}");
+        assert!(r[0].message.contains("HealthAnswer"), "{}", r[0].message);
+        assert!(r[0].message.contains("Return HealthAnswer"), "{}", r[0].message);
+        assert!(
+            !r[0].message.contains("create that class if none exists"),
+            "{}",
+            r[0].message
+        );
+    }
+
+    #[test]
+    fn record_export_boundary_keeps_the_generic_text_when_the_record_is_unknown() {
+        // the control: a call the module does not resolve to one of its own
+        // records, and a literal return, keep the generic action — the
+        // message may only name what the detector resolved.
+        let f = scan_src(include_str!(
+            "../../tests/fixtures/rust/record_export_boundary_unresolvable_return_stays_generic__01.py"
+        ));
+        let r: Vec<&Finding> = f.iter().filter(|x| x.kind == "record-shape").collect();
+        assert_eq!(r.len(), 2, "{f:?}");
+        for finding in r {
+            assert!(
+                finding
+                    .message
+                    .contains("Type the return with the class that models the shape"),
+                "{}",
+                finding.message
+            );
+        }
+    }
+
+    #[test]
     fn record_export_literal_with_uncovered_key_keeps_the_literal_finding() {
         // The literal exemption is keyed on the class's OWN fields: a
         // returned literal adding a key the class does not declare holds a
