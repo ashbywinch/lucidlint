@@ -4495,6 +4495,39 @@ mod tests {
     }
 
     #[test]
+    fn duplicate_module_one_class_module_never_pairs_with_itself() {
+        // #144: a one-class module also carries a module-class identity built
+        // from that same class, so the class can pair with its own whole-file
+        // copy and the file is reported against itself. One file holds no fork
+        // of itself.
+        let f = scan_corpus(&[(
+            "resource.py",
+            include_str!("../../tests/fixtures/rust/duplicate_module_one_class_module_alone_stays_silent__01.py"),
+        )]);
+        assert!(!f.iter().any(|x| x.kind == "duplicate-module"), "{f:?}");
+    }
+
+    #[test]
+    fn duplicate_module_one_class_modules_still_pair_across_files() {
+        // the inverse #144 must keep: the same one-class module written twice
+        // in two files IS a fork, and the finding names both files
+        let f = scan_corpus(&[
+            (
+                "chat/resource.py",
+                include_str!("../../tests/fixtures/rust/duplicate_module_one_class_module_alone_stays_silent__01.py"),
+            ),
+            (
+                "houses/resource.py",
+                include_str!("../../tests/fixtures/rust/duplicate_module_one_class_module_alone_stays_silent__02.py"),
+            ),
+        ]);
+        let d: Vec<&Finding> = f.iter().filter(|x| x.kind == "duplicate-module").collect();
+        assert_eq!(d.len(), 1, "{f:?}");
+        assert!(d[0].message.contains("chat/resource.py"), "{}", d[0].message);
+        assert!(d[0].message.contains("houses/resource.py"), "{}", d[0].message);
+    }
+
+    #[test]
     fn duplicate_module_below_the_similarity_bar_stays_silent() {
         // Phase 6: Dice >= 0.9 alone decides — a pair of similar-length
         // classes with different structure stays silent.
