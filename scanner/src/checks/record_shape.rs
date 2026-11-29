@@ -9,7 +9,7 @@
 
 use std::collections::HashSet;
 
-use ruff_python_ast::{AnyNodeRef, Expr, Operator, Stmt, StmtFunctionDef, UnaryOp};
+use ruff_python_ast::{AnyNodeRef, Expr, Operator, Stmt, StmtClassDef, StmtFunctionDef, UnaryOp};
 use ruff_text_size::Ranged;
 
 use crate::{finding::Finding, source::Source, ScanState};
@@ -144,6 +144,9 @@ pub struct RecordShape {
     from_dict_classes: HashSet<String>,
     classes: HashSet<String>,
     export_edges: Vec<ExportEdge>,
+    /// The module's classes that declare fields — a boundary returning one of
+    /// their wire forms (`.to_dict()`) publishes a shape the class names.
+    records: HashSet<String>,
     bindings: TypeBindings,
 }
 
@@ -729,8 +732,7 @@ impl RecordShape {
         let mut sq: Vec<&Stmt> = body.iter().collect();
         while let Some(s) = sq.pop() {
             if let Stmt::ClassDef(c) = s {
-                let mut fields: HashSet<String> = class_field_names(c).into_iter().map(|(n, _)| n).collect();
-                fields.extend(class_attr_names(&c.body));
+                let fields = Self::declared_fields(c);
                 if !fields.is_empty() {
                     for m in &c.body {
                         let Stmt::FunctionDef(f) = m else { continue };
@@ -752,6 +754,70 @@ impl RecordShape {
             }
         }
         out
+    }
+
+    /// The field names a class declares: annotated in the class body, annotated
+    /// `self.<x>` in `__init__`, or assigned `self.<x>` in a method.
+    fn declared_fields(c: &StmtClassDef) -> HashSet<String> {
+        let mut fields: HashSet<String> = class_field_names(c).into_iter().map(|(n, _)| n).collect();
+        fields.extend(class_attr_names(&c.body));
+        fields
+    }
+
+    /// The names of the module's classes that declare fields — the records an
+    /// export edge belongs to, in every nesting.
+    fn module_record_classes(body: &[Stmt]) -> HashSet<String> {
+        let mut out = HashSet::new();
+        let mut sq: Vec<&Stmt> = body.iter().collect();
+        while let Some(s) = sq.pop() {
+            if let Stmt::ClassDef(c) = s {
+                if !Self::declared_fields(c).is_empty() {
+                    out.insert(c.name.to_string());
+                }
+            }
+            match s {
+                Stmt::FunctionDef(f) => sq.extend(&f.body),
+                _ => push_stmt_children(s, &mut sq),
+            }
+        }
+        out
+    }
+
+    /// The record whose wire form a function returns, with the method it calls:
+    /// every top-level `return` is `<Record>(...).to_dict()` / `.to_json()` on a
+    /// class this module declares with fields. The class names the shape the
+    /// body publishes, so the message can name it instead of sending the reader
+    /// to find one.
+    fn returned_wire_of(f: &StmtFunctionDef, records: &HashSet<String>) -> Option<(String, String)> {
+        let mut named: Option<(String, String)> = None;
+        for s in &f.body {
+            let Stmt::Return(r) = s else { continue };
+            let Some(Expr::Call(outer)) = r.value.as_deref() else {
+                return None;
+            };
+            let Expr::Attribute(attr) = outer.func.as_ref() else {
+                return None;
+            };
+            if !Self::is_export_name(&attr.attr) {
+                return None;
+            }
+            let Expr::Call(inner) = attr.value.as_ref() else {
+                return None;
+            };
+            let Expr::Name(class) = inner.func.as_ref() else {
+                return None;
+            };
+            let class = class.id.to_string();
+            if !records.contains(&class) {
+                return None;
+            }
+            let wire = (class, attr.attr.to_string());
+            match &named {
+                Some(seen) if *seen != wire => return None,
+                _ => named = Some(wire),
+            }
+        }
+        named
     }
 
     /// The dict is a record literal: two or more items, with keys, not a scalar map.
@@ -787,6 +853,7 @@ impl RecordShape {
                 })
                 .collect(),
             export_edges: Self::module_export_edges(body, source),
+            records: Self::module_record_classes(body),
             bindings: Self::module_type_bindings(body),
         };
         rule.judge_signatures(state, body, source);
@@ -945,7 +1012,17 @@ impl RecordShape {
                         match Self::signature_record_shape(r.as_ref(), &self.bindings) {
                         SignatureRecordShape::FixedTuple => format!("{fname} returns a fixed-size tuple; its positions are an unnamed record, so a position change is silent at the call site. Type the return with a class whose fields name the positions; create that class if none exists.", fname = f.name.as_str()),
                         SignatureRecordShape::List => format!("{fname} returns a list whose items are unnamed records; each item's shape has no name at the call site. Type each item with a class whose fields name the shape; create that class if none exists.", fname = f.name.as_str()),
-                        SignatureRecordShape::Dict => format!("{fname} returns a dict that holds the fields of a record; the shape has no name at the call site. Type the return with the class that models the shape; create that class if none exists.", fname = f.name.as_str()),
+                        SignatureRecordShape::Dict => match Self::returned_wire_of(f, &self.records) {
+                            // #143: the body builds a record this module declares and
+                            // publishes its wire form. The class names the shape, so the
+                            // message names it and asks for the record — not for a class
+                            // the reader can see the function already builds.
+                            Some((record, method)) => format!(
+                                "{fname} returns {record}'s wire form, so its annotation names no shape: a caller reading {fname} cannot tell what it holds. Return {record} and call its {method} where the wire is written, or type the wire form as its own class.",
+                                fname = f.name.as_str(),
+                            ),
+                            None => format!("{fname} returns a dict that holds the fields of a record; the shape has no name at the call site. Type the return with the class that models the shape; create that class if none exists.", fname = f.name.as_str()),
+                        },
                     }
                     };
                     state.findings.push(Finding {
