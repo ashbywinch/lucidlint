@@ -291,9 +291,10 @@ impl DuplicateModule {
         a.entity == b.entity || a.entity == "module-class" || b.entity == "module-class"
     }
 
-    /// The first later entity whose shape pairs with entity `i`: length within a
-    /// fifth, comparable entity kind, the same declared facts, and Dice at or above
-    /// the bar. Length buckets narrow the search; the measure decides.
+    /// The first later entity whose shape pairs with entity `i`: two distinct
+    /// copies, length within a fifth, comparable entity kind, the same declared
+    /// facts, and Dice at or above the bar. Length buckets narrow the search;
+    /// the measure decides.
     fn partner_for(
         i: usize,
         entities: &[SkeletonModule],
@@ -312,6 +313,14 @@ impl DuplicateModule {
             for &j in &bucket[start..] {
                 let later = &entities[j];
                 if !Self::entity_compatible(e, later) {
+                    continue;
+                }
+                // #144: the module and module-class identities stand for the
+                // whole file, and in a one-class module the class is that same
+                // code — pairing two of them compares the file with itself and
+                // reports a fork of nothing. Two classes in one file stay
+                // comparable: they are two copies in two places.
+                if Self::same_file_same_code(e, later) {
                     continue;
                 }
                 // #73: a record's declared fields are its facts. Two records whose
@@ -444,6 +453,19 @@ impl DuplicateModule {
     /// vendored.
     fn is_skipped_module(state: &ScanState, rel: &str) -> bool {
         state.is_test || rel.ends_with("__init__.py") || Paths::is_vendored(rel)
+    }
+
+    /// The identity stands for a whole file: the module itself, or a module
+    /// whose non-import top-levels are exactly one class.
+    fn is_whole_file(e: &SkeletonModule) -> bool {
+        e.entity == "module" || e.entity == "module-class"
+    }
+
+    /// Two identities of one file stand for the same code when either is a
+    /// whole-file identity — the module, its module-class, and in a one-class
+    /// module the class itself all name that file's contents.
+    fn same_file_same_code(e: &SkeletonModule, later: &SkeletonModule) -> bool {
+        e.rel == later.rel && (Self::is_whole_file(e) || Self::is_whole_file(later))
     }
 
     /// Two class skeletons carry different field sets — siblings, not a fork.
