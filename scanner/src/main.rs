@@ -6563,6 +6563,43 @@ mod tests {
     }
 
     #[test]
+    fn middle_man_message_names_the_target_and_both_exits() {
+        // Issue #148: a collection façade delegates to the private row mapper it
+        // builds itself, so "call the target directly" is not advice a caller can
+        // take — the message names the forwarding chain and both exits: the class
+        // that adds nothing, and the boundary whose forwarding belongs on the base
+        // its sibling classes share.
+        let f = scan_src(include_str!(
+            "../../tests/fixtures/rust/middle_man_facade_over_projection_fires__01.py"
+        ));
+        let r: Vec<&Finding> = f.iter().filter(|x| x.kind == "middle-man").collect();
+        assert_eq!(r.len(), 2, "{f:?}");
+        let get = r
+            .iter()
+            .find(|x| x.message.contains("'get'"))
+            .unwrap_or_else(|| panic!("no message for get: {f:?}"));
+        assert!(
+            get.message.contains("forwards to self.projection.get"),
+            "{}",
+            get.message
+        );
+        assert!(
+            get.message
+                .contains("delete it and let callers call the target directly"),
+            "{}",
+            get.message
+        );
+        assert!(get.message.contains("the class is the boundary"), "{}", get.message);
+        assert!(
+            get.message.contains("move get onto the base its sibling classes share"),
+            "{}",
+            get.message
+        );
+        // the member the forwarding names is the one at the chain's end
+        assert!(!get.message.contains("self.projection.projection"), "{}", get.message);
+    }
+
+    #[test]
     fn middle_man_exempts_the_encapsulation_shapes() {
         // Issue #44: four shapes where "call the target directly" is not
         // advice anyone can take — the delegated member is a library's method,

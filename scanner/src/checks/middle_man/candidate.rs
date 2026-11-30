@@ -164,6 +164,8 @@ impl MiddleManCandidate {
 
     /// The finding this candidate produces — its own coordinates and message.
     pub(super) fn finding(&self) -> Finding {
+        let target = format!("self.{}", self.chain.join("."));
+        let member = self.chain.last().map_or(self.function.as_str(), String::as_str);
         Finding {
             logical_start: None,
             seam_members: Vec::new(),
@@ -174,8 +176,11 @@ impl MiddleManCandidate {
             kind: "middle-man".into(),
             severity: "warn".into(),
             message: format!(
-                "'{}' is a pure delegation to self — Remove Middle Man: call the target directly",
-                self.function
+                "'{}' forwards to {} and adds nothing of its own — Remove Middle Man. \
+                 If the class has no other work, delete it and let callers call the target directly. \
+                 If it has other work, the class is the boundary — move {} onto the base its sibling \
+                 classes share, so the forwarding is written once.",
+                self.function, target, member
             ),
         }
     }
