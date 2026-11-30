@@ -1,6 +1,8 @@
 //! `middle-man`: a class that only forwards to another — the class in the
 //! middle adds a hop, not a concept.
 
+use std::collections::{HashMap, HashSet};
+
 use ruff_python_ast::Stmt;
 
 use crate::finding::Finding;
@@ -35,9 +37,19 @@ impl MiddleMan {
     /// index would read almost every real target as outside the codebase.
     pub fn findings(candidates: &[MiddleManCandidate], classes: &[MiddleManClass]) -> Vec<Finding> {
         let module = ModuleClasses::merge(classes);
+        // The pure forwardings per owner: the façade exemption (issue #148)
+        // reads a public method outside this set as the class's own work.
+        let mut delegating: HashMap<&str, HashSet<&str>> = HashMap::new();
+        for c in candidates {
+            delegating
+                .entry(c.owner.as_str())
+                .or_default()
+                .insert(c.function.as_str());
+        }
         candidates
             .iter()
             .filter(|cand| cand.fires(&module))
+            .filter(|cand| !cand.is_facade(&module, delegating.get(cand.owner.as_str())))
             .map(MiddleManCandidate::finding)
             .collect()
     }
