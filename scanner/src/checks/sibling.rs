@@ -1,14 +1,17 @@
 //! `sibling-value-class`: two classes in one package over the same data —
 //! their differences are a field, not a class.
 
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
 use ruff_python_ast::{Expr, Stmt, StmtClassDef};
 use ruff_text_size::Ranged;
 
 use crate::finding::Finding;
 
+use super::expr_walk::base_name_of;
 use super::middle_man::MiddleManClass;
 use super::sibling_class::{SiblingClass, SiblingMethod};
-use super::{annotation_base_name, fn_skeleton, push_stmt_children, stmt_exprs};
+use super::{fn_skeleton, push_stmt_children, stmt_exprs};
 use crate::source::Source;
 
 /// `sibling-value-class`: the rule object. Its methods read the package's classes; the evidence and the message live together.
@@ -24,37 +27,63 @@ impl SiblingValueClass {
         }
     }
 
-    /// The annotation's base name, including a string forward reference
-    /// (`"BatchPaths"`, `"other_module.BatchPaths"`): the sibling pass compares
-    /// class names, and a quoted annotation is a name it must still read.
-    fn sibling_annotation_name(ann: &Expr) -> Option<String> {
-        if let Some(n) = annotation_base_name(ann) {
-            return Some(n);
+    /// The names an annotation mentions: `BatchState | None` → BatchState,
+    /// `tuple[ScanState, ...]` → tuple, ScanState, `"other.BatchPaths"` →
+    /// BatchPaths. Unions and subscripts are descended and string forward
+    /// references are read, so two annotations compare by the types they name
+    /// rather than by their spelling. A literal (`None`, `...`) carries no type
+    /// name and is skipped.
+    fn type_names(e: &Expr, out: &mut BTreeSet<String>) {
+        match e {
+            Expr::Name(n) => {
+                out.insert(n.id.to_string());
+            }
+            Expr::Attribute(a) => {
+                out.insert(a.attr.to_string());
+            }
+            Expr::Subscript(s) => {
+                Self::type_names(s.value.as_ref(), out);
+                Self::type_names(s.slice.as_ref(), out);
+            }
+            Expr::BinOp(b) if matches!(b.op, ruff_python_ast::Operator::BitOr) => {
+                Self::type_names(b.left.as_ref(), out);
+                Self::type_names(b.right.as_ref(), out);
+            }
+            Expr::Tuple(t) => t.elts.iter().for_each(|x| Self::type_names(x, out)),
+            Expr::List(l) => l.elts.iter().for_each(|x| Self::type_names(x, out)),
+            Expr::Starred(s) => Self::type_names(s.value.as_ref(), out),
+            Expr::StringLiteral(s) => {
+                for part in s.value.to_str().split(|c: char| !(c.is_alphanumeric() || c == '_')) {
+                    if !part.is_empty() {
+                        out.insert(part.to_string());
+                    }
+                }
+            }
+            _ => {}
         }
-        let Expr::StringLiteral(s) = ann else { return None };
-        let text = s.value.to_str();
-        let last = text.rsplit('.').next()?.trim();
-        if !last.is_empty() && last.chars().all(|c| c.is_alphanumeric() || c == '_') {
-            return Some(last.to_string());
-        }
-        None
     }
 
     /// The declared type of a field's assigned value: a parameter's annotation, a
     /// constructor's class, or nothing.
-    fn inferred_field_type(value: &Expr, params: &std::collections::HashMap<String, String>) -> Option<String> {
+    fn inferred_field_type(value: &Expr, params: &HashMap<String, BTreeSet<String>>) -> Option<BTreeSet<String>> {
         match value {
             Expr::Name(n) => params.get(n.id.as_str()).cloned(),
-            Expr::Call(c) => Self::sibling_annotation_name(c.func.as_ref()),
+            Expr::Call(c) => {
+                let mut set = BTreeSet::new();
+                if let Some(name) = base_name_of(c.func.as_ref()) {
+                    set.insert(name);
+                }
+                (!set.is_empty()).then_some(set)
+            }
             _ => None,
         }
     }
 
     pub(super) fn collect_field_assignments(
         stmts: &[Stmt],
-        params: &std::collections::HashMap<String, String>,
-        fields: &mut std::collections::BTreeSet<String>,
-        types: &mut std::collections::BTreeSet<String>,
+        params: &HashMap<String, BTreeSet<String>>,
+        fields: &mut BTreeSet<String>,
+        types: &mut BTreeMap<String, BTreeSet<String>>,
     ) {
         let mut stack: Vec<&Stmt> = stmts.iter().collect();
         while let Some(s) = stack.pop() {
@@ -62,19 +91,21 @@ impl SiblingValueClass {
                 Stmt::Assign(a) => {
                     for t in &a.targets {
                         if let Some(x) = Self::self_attr_name(t) {
-                            fields.insert(x);
                             if let Some(ty) = Self::inferred_field_type(a.value.as_ref(), params) {
-                                types.insert(ty);
+                                types.insert(x.clone(), ty);
                             }
+                            fields.insert(x);
                         }
                     }
                 }
                 Stmt::AnnAssign(a) => {
                     if let Some(x) = Self::self_attr_name(a.target.as_ref()) {
-                        fields.insert(x);
-                        if let Some(t) = annotation_base_name(a.annotation.as_ref()) {
-                            types.insert(t.to_string());
+                        let mut ty = BTreeSet::new();
+                        Self::type_names(a.annotation.as_ref(), &mut ty);
+                        if !ty.is_empty() {
+                            types.insert(x.clone(), ty);
                         }
+                        fields.insert(x);
                     }
                 }
                 Stmt::AugAssign(a) => {
@@ -184,38 +215,44 @@ impl SiblingValueClass {
     }
 
     fn sibling_class(c: &StmtClassDef, source: &str) -> SiblingClass {
-        let mut fields: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
-        let mut types: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        let mut fields: BTreeSet<String> = BTreeSet::new();
+        let mut types: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for m in &c.body {
             if let Stmt::AnnAssign(a) = m {
                 if let Expr::Name(n) = a.target.as_ref() {
-                    fields.insert(n.id.to_string());
-                    if let Some(t) = Self::sibling_annotation_name(a.annotation.as_ref()) {
-                        types.insert(t);
+                    let name = n.id.to_string();
+                    let mut ty = BTreeSet::new();
+                    Self::type_names(a.annotation.as_ref(), &mut ty);
+                    if !ty.is_empty() {
+                        types.insert(name.clone(), ty);
                     }
+                    fields.insert(name);
                 }
             }
         }
         let mut methods = Vec::new();
         for m in &c.body {
             let Stmt::FunctionDef(f) = m else { continue };
-            let mut params: std::collections::HashMap<String, String> = std::collections::HashMap::new();
-            let mut mentions: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
-            for p in &f.parameters.args {
-                if let Some(t) = p
-                    .parameter
-                    .annotation
-                    .as_ref()
-                    .and_then(|a| Self::sibling_annotation_name(a))
-                {
-                    params.insert(p.parameter.name.to_string(), t.clone());
-                    mentions.insert(t);
+            let mut params: HashMap<String, BTreeSet<String>> = HashMap::new();
+            let mut mentions: BTreeSet<String> = BTreeSet::new();
+            for p in f
+                .parameters
+                .posonlyargs
+                .iter()
+                .chain(&f.parameters.args)
+                .chain(&f.parameters.kwonlyargs)
+            {
+                if let Some(ann) = &p.parameter.annotation {
+                    let mut ty = BTreeSet::new();
+                    Self::type_names(ann, &mut ty);
+                    params.insert(p.parameter.name.to_string(), ty.clone());
+                    mentions.extend(ty);
                 }
             }
+            let mut returns = BTreeSet::new();
             if let Some(r) = &f.returns {
-                if let Some(t) = Self::sibling_annotation_name(r.as_ref()) {
-                    mentions.insert(t);
-                }
+                Self::type_names(r.as_ref(), &mut returns);
+                mentions.extend(returns.iter().cloned());
             }
             Self::collect_field_assignments(&f.body, &params, &mut fields, &mut types);
             methods.push(SiblingMethod {
@@ -223,13 +260,14 @@ impl SiblingValueClass {
                 skeleton: fn_skeleton(f),
                 uses: Self::self_attributes_read(&f.body),
                 mentions: mentions.into_iter().collect(),
+                returns,
             });
         }
         SiblingClass {
             name: c.name.to_string(),
             line: Source::line_of(source, c.name.range().start()),
             fields: fields.into_iter().collect(),
-            field_types: types.into_iter().collect(),
+            field_types: types,
             bases: MiddleManClass::base_names(c),
             methods,
         }

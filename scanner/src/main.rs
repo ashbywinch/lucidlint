@@ -4206,8 +4206,52 @@ mod tests {
         assert_eq!(f[0].severity, "warn");
         assert!(f[0].message.contains("BatchPaths"), "{}", f[0].message);
         assert!(f[0].message.contains("BatchReadings"), "{}", f[0].message);
-        assert!(f[0].message.contains("work_dir"), "{}", f[0].message);
+        // the shared data is named with its type, so the reader checks the
+        // evidence rather than taking "same data" on trust (#149)
+        assert!(f[0].message.contains("work_dir (Path)"), "{}", f[0].message);
+        assert!(f[0].message.contains("batch_id (str)"), "{}", f[0].message);
+        assert!(f[0].message.contains("(returning Path)"), "{}", f[0].message);
         assert!(f[0].message.contains("guess_dir"), "{}", f[0].message);
+    }
+
+    #[test]
+    fn sibling_value_class_exempts_facades_over_injected_collaborators() {
+        // Issue #149: the collections share their injected collaborators, not
+        // data they model. `projection` has a different type in each, and the
+        // accessors return different record types, so there is no shared value.
+        let src = include_str!("../../tests/fixtures/rust/sibling_value_class_injected_collaborators_pass__01.py");
+        let parsed = parse_module(src).expect("fixture parses");
+        let body = parsed.syntax().body.clone();
+        let classes = checks::SiblingValueClass::collect_sibling_classes(&body, src);
+        let f = checks::SiblingValueClass::sibling_value_class_findings(&[("pkg/live.py".to_string(), classes)]);
+        assert!(!f.iter().any(|x| x.kind == "sibling-value-class"), "{f:?}");
+    }
+
+    #[test]
+    fn sibling_value_class_exempts_projections_over_different_tables() {
+        // the row mappers share `connection` and `COLUMNS`, but their accessors
+        // return their own table's record; current_revision/current_version is
+        // one shared shape, below the two-accessor threshold
+        let src =
+            include_str!("../../tests/fixtures/rust/sibling_value_class_projections_over_different_tables_pass__01.py");
+        let parsed = parse_module(src).expect("fixture parses");
+        let body = parsed.syntax().body.clone();
+        let classes = checks::SiblingValueClass::collect_sibling_classes(&body, src);
+        let f = checks::SiblingValueClass::sibling_value_class_findings(&[("pkg/live.py".to_string(), classes)]);
+        assert!(!f.iter().any(|x| x.kind == "sibling-value-class"), "{f:?}");
+    }
+
+    #[test]
+    fn sibling_value_class_ignores_a_pair_typed_on_one_side_only() {
+        // Issue #149 review: one class annotates its collaborator, the other
+        // does not. The annotation is the only evidence there is, and it cannot
+        // make the two fields the same value — the shared read stays `value`.
+        let src = include_str!("../../tests/fixtures/rust/sibling_value_class_mixed_annotation_passes__01.py");
+        let parsed = parse_module(src).expect("fixture parses");
+        let body = parsed.syntax().body.clone();
+        let classes = checks::SiblingValueClass::collect_sibling_classes(&body, src);
+        let f = checks::SiblingValueClass::sibling_value_class_findings(&[("pkg/live.py".to_string(), classes)]);
+        assert!(!f.iter().any(|x| x.kind == "sibling-value-class"), "{f:?}");
     }
 
     #[test]
