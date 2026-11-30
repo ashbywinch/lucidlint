@@ -24,18 +24,30 @@ pub struct SiblingMethod {
     pub returns: BTreeSet<String>,
 }
 
-/// Do two annotations name the same type? An empty side carries no evidence, so
-/// the comparison cannot rule the pair out — the rule keeps its old reading for
-/// unannotated code.
+/// Do two annotations name the same type?
+///
+/// Both sides typed: compare the names. Neither side typed: no evidence either
+/// way, so the rule keeps its old reading (unannotated code is not silenced).
+/// One side typed and the other not: the annotation is the only evidence there
+/// is, and it is not evidence that the two are the same value — a typed
+/// `projection: DocumentProjection` against a bare `self.projection = ...` is
+/// exactly the mixed pair that must not count as shared data (#149).
 fn same_types(a: Option<&BTreeSet<String>>, b: Option<&BTreeSet<String>>) -> bool {
     match (a, b) {
         (Some(x), Some(y)) => same_type_names(x, y),
-        _ => true,
+        (None, None) => true,
+        _ => false,
     }
 }
 
+/// The same rule where both sides always have a set (an unannotated return is
+/// the empty set).
 fn same_type_names(a: &BTreeSet<String>, b: &BTreeSet<String>) -> bool {
-    a.is_empty() || b.is_empty() || a == b
+    match (a.is_empty(), b.is_empty()) {
+        (true, true) => true,
+        (false, false) => a == b,
+        _ => false,
+    }
 }
 
 /// One class's shape for the sibling pass: the instance fields it holds and

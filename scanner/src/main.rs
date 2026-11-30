@@ -4241,6 +4241,19 @@ mod tests {
     }
 
     #[test]
+    fn sibling_value_class_ignores_a_pair_typed_on_one_side_only() {
+        // Issue #149 review: one class annotates its collaborator, the other
+        // does not. The annotation is the only evidence there is, and it cannot
+        // make the two fields the same value — the shared read stays `value`.
+        let src = include_str!("../../tests/fixtures/rust/sibling_value_class_mixed_annotation_passes__01.py");
+        let parsed = parse_module(src).expect("fixture parses");
+        let body = parsed.syntax().body.clone();
+        let classes = checks::SiblingValueClass::collect_sibling_classes(&body, src);
+        let f = checks::SiblingValueClass::sibling_value_class_findings(&[("pkg/live.py".to_string(), classes)]);
+        assert!(!f.iter().any(|x| x.kind == "sibling-value-class"), "{f:?}");
+    }
+
+    #[test]
     fn sibling_value_class_stays_silent_on_containment() {
         // the second class holds the first and names it in a signature — the
         // containment case duplicate-field owns, not a sibling
