@@ -1,11 +1,14 @@
 //! The value-class record the sibling rule compares: its fields, bases and methods.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use crate::finding::Finding;
 
 /// One method's shape for the sibling pass: the body's skeleton (compared with
-/// the duplicate machinery), the `self.<x>` attributes it reads, and the
-/// annotation names in its signature (a pair that mentions the other class is
-/// composition, not duplication).
+/// the duplicate machinery), the `self.<x>` attributes it reads, the annotation
+/// names in its signature (a pair that mentions the other class is composition,
+/// not duplication), and the type names it returns (two accessors that return
+/// different record types are not the same accessor).
 /// The Dice similarity that makes two accessors siblings, and how many the
 /// message shows.
 const SIBLING_DICE_MIN: f64 = 0.9;
@@ -17,6 +20,22 @@ pub struct SiblingMethod {
     pub skeleton: Vec<String>,
     pub uses: Vec<String>,
     pub mentions: Vec<String>,
+    /// the type names in the return annotation, empty when unannotated
+    pub returns: BTreeSet<String>,
+}
+
+/// Do two annotations name the same type? An empty side carries no evidence, so
+/// the comparison cannot rule the pair out — the rule keeps its old reading for
+/// unannotated code.
+fn same_types(a: Option<&BTreeSet<String>>, b: Option<&BTreeSet<String>>) -> bool {
+    match (a, b) {
+        (Some(x), Some(y)) => same_type_names(x, y),
+        _ => true,
+    }
+}
+
+fn same_type_names(a: &BTreeSet<String>, b: &BTreeSet<String>) -> bool {
+    a.is_empty() || b.is_empty() || a == b
 }
 
 /// One class's shape for the sibling pass: the instance fields it holds and
@@ -29,19 +48,22 @@ pub struct SiblingClass {
     pub line: usize,
     /// instance field names: class-body annotations + `self.x =` assignments
     pub fields: Vec<String>,
-    /// annotation base names of those fields, when present
-    pub field_types: Vec<String>,
+    /// each field's type names, when the annotation or constructor names them
+    pub field_types: BTreeMap<String, BTreeSet<String>>,
     pub bases: Vec<String>,
     pub methods: Vec<SiblingMethod>,
 }
 
 impl SiblingClass {
-    /// The fields both classes hold. One generic name is coincidence; two is
-    /// the same value seen twice.
+    /// The fields both classes hold as the same data. One generic name is
+    /// coincidence; two is the same value seen twice — but only when the types
+    /// agree: `projection` over a `BatchProjection` and a `DocumentProjection`
+    /// is an injected collaborator, not one shared value (#149).
     fn shared_fields(&self, other: &Self) -> Vec<&str> {
         self.fields
             .iter()
             .filter(|f| other.fields.contains(f))
+            .filter(|f| same_types(self.field_types.get(*f), other.field_types.get(*f)))
             .map(|f| f.as_str())
             .collect()
     }
@@ -82,8 +104,8 @@ impl SiblingClass {
         self.bases.contains(&other.name)
             || other.bases.contains(&self.name)
             || self.shares_domain_base(other)
-            || self.field_types.contains(&other.name)
-            || other.field_types.contains(&self.name)
+            || self.field_types.values().any(|t| t.contains(&other.name))
+            || other.field_types.values().any(|t| t.contains(&self.name))
             || self.methods.iter().any(|m| m.mentions.contains(&other.name))
             || other.methods.iter().any(|m| m.mentions.contains(&self.name))
     }
@@ -99,11 +121,10 @@ impl SiblingClass {
             .iter()
             .filter(reads_only_shared)
             .filter(|m| {
-                other
-                    .methods
-                    .iter()
-                    .filter(reads_only_shared)
-                    .any(|n| crate::skeleton::Similarity::dice_similarity(&m.skeleton, &n.skeleton) >= SIBLING_DICE_MIN)
+                other.methods.iter().filter(reads_only_shared).any(|n| {
+                    same_type_names(&m.returns, &n.returns)
+                        && crate::skeleton::Similarity::dice_similarity(&m.skeleton, &n.skeleton) >= SIBLING_DICE_MIN
+                })
             })
             .map(|m| m.name.as_str())
             .collect()
@@ -127,6 +148,24 @@ impl SiblingClass {
             .copied()
             .collect::<Vec<_>>()
             .join(", ");
+        // Name the shared data with its type when the annotation names exactly
+        // one (#149): the reader checks whether the two classes really hold one
+        // value, rather than two collaborators that happen to share a name. A
+        // subscript or union names several, and a joined set would read as a
+        // type the code does not write.
+        let mut shared_shown = Vec::new();
+        for f in &shared {
+            match self
+                .field_types
+                .get(*f)
+                .filter(|t| t.len() == 1)
+                .and_then(|t| t.iter().next())
+            {
+                Some(only) => shared_shown.push(format!("{f} ({only})")),
+                None => shared_shown.push((*f).to_string()),
+            }
+        }
+        let shared_shown = shared_shown.join(", ");
         Some(Finding {
             logical_start: None,
             seam_members: Vec::new(),
@@ -140,7 +179,7 @@ impl SiblingClass {
                 "'{}' and '{}' both hold {} and derive {} the same way, with no containment — the same data has two homes. If they are variants of one thing, give them the base that owns the shared half; if they are the same value, keep one and move the other's extra accessors onto it. Decide which before editing: merging two variants erases the distinction they exist for.",
                 self.name,
                 other.name,
-                shared.join(", "),
+                shared_shown,
                 shown
             ),
         })

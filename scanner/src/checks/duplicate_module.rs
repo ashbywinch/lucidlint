@@ -87,7 +87,8 @@ impl DuplicateModule {
                 }
                 if let Stmt::FunctionDef(f) = m {
                     let mut assigned: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
-                    let mut types: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+                    let mut types: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> =
+                        std::collections::BTreeMap::new();
                     SiblingValueClass::collect_field_assignments(
                         &f.body,
                         &std::collections::HashMap::new(),
