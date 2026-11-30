@@ -115,11 +115,15 @@ impl StaticHusk {
                 kind: "static-husk".into(),
                 severity: "warn".into(),
                 message: format!(
-                    "Class {} has no state of its own and only staticmethods — a namespace wearing a domain noun, \
-                 and the reader looks for the state that is not there. Constants and rules that describe a record \
-                 belong on that record. An operation whose dependencies arrive as parameters belongs on a class \
-                 that holds them as fields. A helper that needs none is a module-level function. Move each member \
-                 to the home named for it, and never add a constructor just to give this class state.",
+                    "Class {} has no state of its own and no instance methods — a namespace wearing a domain noun. \
+                 Its members have no home, so callers cannot tell whether it is a type or a bag of names. \
+                 A constant or rule that is about one record belongs on that record. \
+                 A constant that no record describes belongs on the class that consumes it; if nothing does, \
+                 delete it. \
+                 A rule that is about no record belongs on the class that holds the service it calls; if no \
+                 class holds that service, the rule is a module-level function. \
+                 Never add a constructor just to give this class state; move each member to the home its role \
+                 names.",
                     cls.name.as_str()
                 ),
             });

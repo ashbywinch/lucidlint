@@ -1,3 +1,8 @@
+"""Issue #147: the vocabulary class from the album — constants plus the rules
+that read one record, and the one member that calls a service. No state, no
+instances: every member has a home elsewhere."""
+
+
 class PageKinds:
     """The page-category vocabulary and the one routing rule: what a scan
     shows, and how that kind of page is read."""
@@ -8,8 +13,20 @@ class PageKinds:
 
     @staticmethod
     def category_of(entry):
+        """The category a classify record states, old spellings included."""
         return entry.get("kind", "photograph")
 
     @staticmethod
-    def text_pages(pages, classify):
-        return [name for name in pages if classify.get(name) in PageKinds.TEXT_KINDS]
+    def read_route(entry):
+        """How a page is read, by its category: the one routing rule."""
+        kind = PageKinds.category_of(entry)
+        if kind == "printed":
+            return "direct"
+        if kind == "handwriting":
+            return "rows"
+        return "none"
+
+    @staticmethod
+    def classify_page(image, *, urlopen=None):
+        """Ask the vision service what the page shows."""
+        return urlopen(image)
