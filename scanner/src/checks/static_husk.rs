@@ -115,13 +115,11 @@ impl StaticHusk {
                 kind: "static-husk".into(),
                 severity: "warn".into(),
                 message: format!(
-                    "Class {} has no state of its own and only staticmethods — a namespace wearing a domain noun. \
-                 The fix: find the state these operations work on and put it IN the class (fields + method bodies \
-                 reading them); if there is no such state, the operations still belong with SOME abstraction or \
-                 another — possibly more than one: the class(es) that own the state they work on. Finding it is \
-                 the task; reconsider whether THIS class is the correct abstraction. The methods stop being static: \
-                 give the class a constructor that takes the state, instance attributes that hold it, and instance \
-                 methods that read it.",
+                    "Class {} has no state of its own and only staticmethods — a namespace wearing a domain noun, \
+                 and the reader looks for the state that is not there. Constants and rules that describe a record \
+                 belong on that record. An operation whose dependencies arrive as parameters belongs on a class \
+                 that holds them as fields. A helper that needs none is a module-level function. Move each member \
+                 to the home named for it, and never add a constructor just to give this class state.",
                     cls.name.as_str()
                 ),
             });

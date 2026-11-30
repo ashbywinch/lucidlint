@@ -3096,17 +3096,31 @@ mod tests {
         let hits: Vec<_> = f.iter().filter(|x| x.kind == "static-husk").collect();
         assert_eq!(hits.len(), 1, "{f:?}");
         assert!(hits[0].message.contains("no state of its own"), "{}", hits[0].message);
-        assert!(hits[0].message.contains("put it IN the class"), "{}", hits[0].message);
-        // P7: the remedy states the hidden half-step — the methods stop
-        // being static and read the state from the instance.
+    }
+
+    #[test]
+    fn static_husk_remedy_names_a_home_for_each_member() {
+        // Issue #147: a vocabulary class has no state to "find", so the remedy
+        // names the three homes instead — the record the constants describe, the
+        // class that holds the parameters as fields, the module function — and
+        // refuses the constructor that only exists to give the class state.
+        let f = scan_src(include_str!(
+            "../../tests/fixtures/rust/static_husk_vocabulary_fires__01.py"
+        ));
+        let hits: Vec<&Finding> = f.iter().filter(|x| x.kind == "static-husk").collect();
+        assert_eq!(hits.len(), 1, "{f:?}");
+        let msg = &hits[0].message;
+        assert!(msg.contains("PageKinds"), "{msg}");
         assert!(
-            hits[0].message.contains(
-                "The methods stop being static: give the class a constructor that takes the state, \
-                 instance attributes that hold it, and instance methods that read it"
-            ),
-            "{}",
-            hits[0].message
+            msg.contains("Constants and rules that describe a record belong on that record"),
+            "{msg}"
         );
+        assert!(msg.contains("dependencies arrive as parameters"), "{msg}");
+        assert!(msg.contains("module-level function"), "{msg}");
+        assert!(msg.contains("never add a constructor"), "{msg}");
+        // the old remedy sent every reader to a constructor, including the
+        // vocabulary classes that have no state to give one
+        assert!(!msg.contains("give the class a constructor"), "{msg}");
     }
     #[test]
     fn static_husk_fires_when_classmethods_never_touch_cls() {
