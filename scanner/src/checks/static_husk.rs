@@ -116,14 +116,10 @@ impl StaticHusk {
                 severity: "warn".into(),
                 message: format!(
                     "Class {} has no state of its own and no instance methods — a namespace wearing a domain noun. \
-                 Its members have no home, so callers cannot tell whether it is a type or a bag of names. \
-                 A constant or rule that is about one record belongs on that record. \
-                 A constant that no record describes belongs on the class that consumes it; if nothing does, \
-                 delete it. \
-                 A rule that is about no record belongs on the class that holds the service it calls; if no \
-                 class holds that service, the rule is a module-level function. \
-                 Never add a constructor just to give this class state; move each member to the home its role \
-                 names.",
+                 Move {} inside the class whose work it does — the record whose fields its constants name, or \
+                 the class that runs its rules. \
+                 Never add a constructor just to give this class state.",
+                    cls.name.as_str(),
                     cls.name.as_str()
                 ),
             });

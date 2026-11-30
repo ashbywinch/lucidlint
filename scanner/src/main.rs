@@ -3099,53 +3099,40 @@ mod tests {
     }
 
     #[test]
-    fn static_husk_remedy_names_a_home_for_each_member() {
-        // Issue #147: a vocabulary class has no state to "find", so the remedy
-        // names the three homes instead. The homes are told apart by what the
-        // member is about, not by whether it takes parameters: the record's own
-        // rules take the record as a parameter too, so "dependencies arrive as
-        // parameters" sent them to an invented class that holds the record.
+    fn static_husk_remedy_moves_the_class_inside_its_parent() {
+        // Issue #147: a vocabulary class has no state to "find", and the class
+        // is not dropped either — it moves inside the class whose work it does.
+        // Which parent is the design call (the record its constants describe,
+        // or the class that runs its rules); the message must not sort the
+        // members by parameter shape, which sent the record's own rules to an
+        // invented class that holds the record.
         let f = scan_src(include_str!(
             "../../tests/fixtures/rust/static_husk_vocabulary_fires__01.py"
         ));
         let hits: Vec<&Finding> = f.iter().filter(|x| x.kind == "static-husk").collect();
         assert_eq!(hits.len(), 1, "{f:?}");
         let msg = &hits[0].message;
-        assert!(msg.contains("PageKinds"), "{msg}");
-        // the mechanism names the missing owner, not a state the reader hunts
+        // the class is named in the mechanism and in the move
+        assert!(msg.contains("Class PageKinds"), "{msg}");
+        assert!(msg.contains("Move PageKinds inside"), "{msg}");
         assert!(msg.contains("no state of its own and no instance methods"), "{msg}");
-        assert!(msg.contains("Its members have no home"), "{msg}");
-        // the record arm: a rule about one record is the record's, and a
-        // constant that no record describes has two exits instead of a guess
-        assert!(
-            msg.contains("A constant or rule that is about one record belongs on that record"),
-            "{msg}"
-        );
-        assert!(
-            msg.contains("belongs on the class that consumes it; if nothing does, delete it"),
-            "{msg}"
-        );
-        // the service arm is a rule about NO record that CALLS a service — the
-        // parameter's arrival is not the test — and a service no class holds
-        // (a parameter, a module function) leaves the rule a plain function
         assert!(
             msg.contains(
-                "belongs on the class that holds the service it calls; if no class holds that service, \
-                          the rule is a module-level function"
+                "the class whose work it does — the record whose fields its constants name, or the \
+                          class that runs its rules"
             ),
             "{msg}"
         );
-        assert!(msg.contains("move each member to the home its role names"), "{msg}");
         assert!(
             msg.contains("Never add a constructor just to give this class state"),
             "{msg}"
         );
-        // the old remedy sent every reader to a constructor, including the
-        // vocabulary classes that have no state to give one
-        assert!(!msg.contains("give the class a constructor"), "{msg}");
-        // and "dependencies arrive as parameters" made every rule a service
-        // rule, the record's own included (the reported guess)
+        // every earlier remedy's wrong turn stays out: drop the class, move the
+        // members to a module, or send a record's own rule to a class holding it
+        assert!(!msg.contains("delete"), "{msg}");
+        assert!(!msg.contains("module-level function"), "{msg}");
         assert!(!msg.contains("dependencies arrive as parameters"), "{msg}");
+        assert!(!msg.contains("give the class a constructor"), "{msg}");
     }
     #[test]
     fn static_husk_fires_when_classmethods_never_touch_cls() {

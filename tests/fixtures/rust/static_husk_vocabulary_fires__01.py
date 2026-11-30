@@ -1,6 +1,7 @@
 """Issue #147: the vocabulary class from the album — constants plus the rules
 that read one record, and the one member that calls a service. No state, no
-instances: every member has a home elsewhere."""
+instances: the class is not top-level, it belongs inside the parent whose work
+it does."""
 
 
 class PageKinds:
