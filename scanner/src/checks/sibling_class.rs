@@ -24,24 +24,21 @@ pub struct SiblingMethod {
     pub returns: BTreeSet<String>,
 }
 
-/// Do two annotations name the same type?
-///
-/// Both sides typed: compare the names. Neither side typed: no evidence either
-/// way, so the rule keeps its old reading (unannotated code is not silenced).
-/// One side typed and the other not: the annotation is the only evidence there
-/// is, and it is not evidence that the two are the same value — a typed
-/// `projection: DocumentProjection` against a bare `self.projection = ...` is
-/// exactly the mixed pair that must not count as shared data (#149).
+/// Do two annotations name the same type? A missing entry is the empty set —
+/// the field carries no annotations — so this only supplies the empty side and
+/// `same_type_names` holds the one rule.
 fn same_types(a: Option<&BTreeSet<String>>, b: Option<&BTreeSet<String>>) -> bool {
-    match (a, b) {
-        (Some(x), Some(y)) => same_type_names(x, y),
-        (None, None) => true,
-        _ => false,
-    }
+    let none = BTreeSet::new();
+    same_type_names(a.unwrap_or(&none), b.unwrap_or(&none))
 }
 
-/// The same rule where both sides always have a set (an unannotated return is
-/// the empty set).
+/// The one type rule. Both sides empty: no evidence either way, so the rule
+/// keeps its old reading (unannotated code is not silenced). Both sides typed:
+/// the names must agree. One side typed and the other not: the annotation is
+/// the only evidence there is, and it is not evidence that the two are the
+/// same value — a typed `projection: DocumentProjection` against a bare
+/// `self.projection = ...` is exactly the mixed pair that must not count as
+/// shared data (#149).
 fn same_type_names(a: &BTreeSet<String>, b: &BTreeSet<String>) -> bool {
     match (a.is_empty(), b.is_empty()) {
         (true, true) => true,
@@ -178,6 +175,20 @@ impl SiblingClass {
             }
         }
         let shared_shown = shared_shown.join(", ");
+        // Name the accessors' record type when they all return one (#149): the
+        // reader sees what the shared half produces, not just its method names.
+        // A tuple or union return names several, and a joined set would read as
+        // a type the code does not write.
+        let mut returned: BTreeSet<&str> = BTreeSet::new();
+        for name in &accessors {
+            if let Some(m) = self.methods.iter().find(|m| m.name == *name) {
+                returned.extend(m.returns.iter().map(String::as_str));
+            }
+        }
+        let returns_shown = match returned.iter().next() {
+            Some(only) if returned.len() == 1 => format!(" (returning {only})"),
+            _ => String::new(),
+        };
         Some(Finding {
             logical_start: None,
             seam_members: Vec::new(),
@@ -188,11 +199,12 @@ impl SiblingClass {
             kind: "sibling-value-class".into(),
             severity: "warn".into(),
             message: format!(
-                "'{}' and '{}' both hold {} and derive {} the same way, with no containment — the same data has two homes. If they are variants of one thing, give them the base that owns the shared half; if they are the same value, keep one and move the other's extra accessors onto it. Decide which before editing: merging two variants erases the distinction they exist for.",
+                "'{}' and '{}' both hold {} and derive {} the same way{}, with no containment — the same data has two homes. If they are variants of one thing, give them the base that owns the shared half; if they are the same value, keep one and move the other's extra accessors onto it. Decide which before editing: merging two variants erases the distinction they exist for.",
                 self.name,
                 other.name,
                 shared_shown,
-                shown
+                shown,
+                returns_shown
             ),
         })
     }

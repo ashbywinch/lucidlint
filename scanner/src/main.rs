@@ -4210,6 +4210,7 @@ mod tests {
         // evidence rather than taking "same data" on trust (#149)
         assert!(f[0].message.contains("work_dir (Path)"), "{}", f[0].message);
         assert!(f[0].message.contains("batch_id (str)"), "{}", f[0].message);
+        assert!(f[0].message.contains("(returning Path)"), "{}", f[0].message);
         assert!(f[0].message.contains("guess_dir"), "{}", f[0].message);
     }
 
