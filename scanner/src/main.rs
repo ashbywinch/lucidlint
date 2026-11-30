@@ -6563,40 +6563,56 @@ mod tests {
     }
 
     #[test]
-    fn middle_man_message_names_the_target_and_both_exits() {
-        // Issue #148: a collection façade delegates to the private row mapper it
-        // builds itself, so "call the target directly" is not advice a caller can
-        // take — the message names the forwarding chain and both exits: the class
-        // that adds nothing, and the boundary whose forwarding belongs on the base
-        // its sibling classes share.
+    fn middle_man_exempts_the_facade_over_a_private_projection() {
+        // Issue #148: the collection is the public read seam and the row mapper
+        // it builds for itself is private. The forwarding is how the read half
+        // stays uniform — the boundary, not a removable hop — so neither
+        // `get` nor `scans` is a middle man.
         let f = scan_src(include_str!(
-            "../../tests/fixtures/rust/middle_man_facade_over_projection_fires__01.py"
+            "../../tests/fixtures/rust/middle_man_facade_over_projection_exempt__01.py"
         ));
         let r: Vec<&Finding> = f.iter().filter(|x| x.kind == "middle-man").collect();
-        assert_eq!(r.len(), 2, "{f:?}");
-        let get = r
-            .iter()
-            .find(|x| x.message.contains("'get'"))
-            .unwrap_or_else(|| panic!("no message for get: {f:?}"));
+        assert!(r.is_empty(), "{f:?}");
+    }
+
+    #[test]
+    fn middle_man_keeps_a_delegation_to_a_public_collaborator() {
+        // The exemption needs BOTH halves: the class has other public work,
+        // but the cache it reads through is public, so callers can reach it
+        // and the forwarding is still a hop.
+        let f = scan_src(include_str!(
+            "../../tests/fixtures/rust/middle_man_public_collaborator_fires__01.py"
+        ));
+        let r: Vec<&Finding> = f.iter().filter(|x| x.kind == "middle-man").collect();
+        assert_eq!(r.len(), 1, "{f:?}");
+        assert_eq!(r[0].function, "get", "{f:?}");
+    }
+
+    #[test]
+    fn middle_man_message_names_the_forwarding_and_the_facade_case() {
+        // Issue #148: the class that IS the forwarding still fires — no other
+        // public work, so the facade exemption does not reach it. The message
+        // names the chain, the facade shape it is not, and the two exits.
+        let f = scan_src(include_str!(
+            "../../tests/fixtures/rust/middle_man_pure_wrapper_over_projection_fires__01.py"
+        ));
+        let r: Vec<&Finding> = f.iter().filter(|x| x.kind == "middle-man").collect();
+        assert_eq!(r.len(), 1, "{f:?}");
+        let msg = &r[0].message;
+        assert!(msg.contains("forwards to self.projection.get"), "{msg}");
+        assert!(msg.contains("A facade fronts a private collaborator"), "{msg}");
+        assert!(msg.contains("this class is not one"), "{msg}");
         assert!(
-            get.message.contains("forwards to self.projection.get"),
-            "{}",
-            get.message
+            msg.contains("If callers can reach the target, call it directly"),
+            "{msg}"
         );
-        assert!(
-            get.message
-                .contains("delete it and let callers call the target directly"),
-            "{}",
-            get.message
-        );
-        assert!(get.message.contains("the class is the boundary"), "{}", get.message);
-        assert!(
-            get.message.contains("move get onto the base its sibling classes share"),
-            "{}",
-            get.message
-        );
+        assert!(msg.contains("move get onto the collaborator"), "{msg}");
         // the member the forwarding names is the one at the chain's end
-        assert!(!get.message.contains("self.projection.projection"), "{}", get.message);
+        assert!(!msg.contains("self.projection.projection"), "{msg}");
+        // the class is not dropped: its members move, and no constructor is
+        // invented to give a stateless wrapper state
+        assert!(!msg.contains("delete"), "{msg}");
+        assert!(!msg.contains("constructor"), "{msg}");
     }
 
     #[test]

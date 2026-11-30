@@ -17,6 +17,12 @@ use super::declaration::ParamShape;
 /// The length above which a `__name__` is a dunder worth naming (not `__x`).
 const DUNDER_NAME_MIN: usize = 4;
 
+/// The collaborator type names that mark a façade's private half (#148): a row
+/// mapper or store the class builds and owns. The scanner sees the constructor
+/// call that built the attribute, not the class's design intent, so the type
+/// suffix (or the attribute's underscore) is the evidence it has.
+const PRIVATE_COLLABORATOR_SUFFIXES: [&str; 2] = ["Projection", "Store"];
+
 #[derive(Clone)]
 pub struct MiddleManCandidate {
     pub(crate) rel: String,
@@ -154,6 +160,41 @@ impl MiddleManCandidate {
         !decls.iter().any(|shape| self.policy_fixes(shape))
     }
 
+    /// Is this delegation the boundary of a façade (#148)? A façade is a public
+    /// class that fronts a PRIVATE collaborator and does other public work: the
+    /// forwarding is how its read half stays uniform, not a removable hop.
+    /// Both halves are required — the class that only forwards is the canonical
+    /// middle man, and a collaborator callers can reach is a target they can
+    /// call. `delegating` is every pure-forwarding method the repo-wide pass
+    /// found on this owner; a public method outside it is the class's own work.
+    pub(super) fn is_facade(
+        &self,
+        module: &ModuleClasses,
+        delegating: Option<&std::collections::HashSet<&str>>,
+    ) -> bool {
+        if self.owner.starts_with('_') || self.chain.len() < 2 {
+            return false;
+        }
+        let Some(class) = module.classes.get(&self.owner) else {
+            return false;
+        };
+        let has_own_work = delegating.is_some_and(|d| {
+            class
+                .methods
+                .keys()
+                .any(|m| !m.starts_with('_') && !d.contains(m.as_str()))
+        });
+        if !has_own_work {
+            return false;
+        }
+        let collaborator = self.chain[0].as_str();
+        collaborator.starts_with('_')
+            || class
+                .attrs
+                .get(collaborator)
+                .is_some_and(|ty| ty.starts_with('_') || PRIVATE_COLLABORATOR_SUFFIXES.iter().any(|s| ty.ends_with(s)))
+    }
+
     /// A dunder method (`__add__`, `__len__`, `__enter__`): the language invokes
     /// it, so no call site exists where "call the target directly" can be taken —
     /// the method IS the operator's contract, not a forwarding layer. Delegation
@@ -176,10 +217,12 @@ impl MiddleManCandidate {
             kind: "middle-man".into(),
             severity: "warn".into(),
             message: format!(
-                "'{}' forwards to {} and adds nothing of its own — Remove Middle Man. \
-                 If the class has no other work, delete it and let callers call the target directly. \
-                 If it has other work, the class is the boundary — move {} onto the base its sibling \
-                 classes share, so the forwarding is written once.",
+                "'{}' forwards to {} and adds nothing of its own — Remove Middle Man: the hop is not a \
+                 boundary. \
+                 A facade fronts a private collaborator while doing other public work and is not reported; \
+                 this class is not one. \
+                 If callers can reach the target, call it directly; otherwise move {} onto the collaborator \
+                 so the public name and the work are one class.",
                 self.function, target, member
             ),
         }
