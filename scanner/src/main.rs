@@ -3096,17 +3096,43 @@ mod tests {
         let hits: Vec<_> = f.iter().filter(|x| x.kind == "static-husk").collect();
         assert_eq!(hits.len(), 1, "{f:?}");
         assert!(hits[0].message.contains("no state of its own"), "{}", hits[0].message);
-        assert!(hits[0].message.contains("put it IN the class"), "{}", hits[0].message);
-        // P7: the remedy states the hidden half-step — the methods stop
-        // being static and read the state from the instance.
+    }
+
+    #[test]
+    fn static_husk_remedy_moves_the_class_inside_its_parent() {
+        // Issue #147: a vocabulary class has no state to "find", and the class
+        // is not dropped either — it moves inside the class whose work it does.
+        // Which parent is the design call (the record its constants describe,
+        // or the class that runs its rules); the message must not sort the
+        // members by parameter shape, which sent the record's own rules to an
+        // invented class that holds the record.
+        let f = scan_src(include_str!(
+            "../../tests/fixtures/rust/static_husk_vocabulary_fires__01.py"
+        ));
+        let hits: Vec<&Finding> = f.iter().filter(|x| x.kind == "static-husk").collect();
+        assert_eq!(hits.len(), 1, "{f:?}");
+        let msg = &hits[0].message;
+        // the class is named in the mechanism and in the move
+        assert!(msg.contains("Class PageKinds"), "{msg}");
+        assert!(msg.contains("Move PageKinds inside"), "{msg}");
+        assert!(msg.contains("no state of its own and no instance methods"), "{msg}");
         assert!(
-            hits[0].message.contains(
-                "The methods stop being static: give the class a constructor that takes the state, \
-                 instance attributes that hold it, and instance methods that read it"
+            msg.contains(
+                "the class whose work it does — the record whose fields its constants name, or the \
+                          class that runs its rules"
             ),
-            "{}",
-            hits[0].message
+            "{msg}"
         );
+        assert!(
+            msg.contains("Never add a constructor just to give this class state"),
+            "{msg}"
+        );
+        // every earlier remedy's wrong turn stays out: drop the class, move the
+        // members to a module, or send a record's own rule to a class holding it
+        assert!(!msg.contains("delete"), "{msg}");
+        assert!(!msg.contains("module-level function"), "{msg}");
+        assert!(!msg.contains("dependencies arrive as parameters"), "{msg}");
+        assert!(!msg.contains("give the class a constructor"), "{msg}");
     }
     #[test]
     fn static_husk_fires_when_classmethods_never_touch_cls() {
