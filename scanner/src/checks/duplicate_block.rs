@@ -15,6 +15,21 @@ use super::{skel_children, Q};
 /// repeated identical blocks are provably duplicated work.
 const BLOCK_WINDOW: usize = 3;
 
+/// The lines one copy of a block occupies: the first statement's line through
+/// the **end** line of the last statement. A statement split over several lines
+/// owns all of them, so the copy's end is the end of its last statement — not
+/// the line its last statement starts on.
+fn block_lines(source: &str, block: &[&Stmt]) -> (usize, usize) {
+    let Some(first) = block.first() else {
+        return (0, 0);
+    };
+    let start = Source::stmt_line(source, first);
+    let end = block
+        .last()
+        .map_or(start, |last| Source::line_of(source, last.range().end()));
+    (start, end)
+}
+
 fn flatten_stmts<'a>(stmts: &'a [Stmt], out: &mut Vec<&'a Stmt>) {
     for s in stmts {
         out.push(s);
@@ -99,12 +114,13 @@ pub fn duplicate_block_findings(state: &mut ScanState, module_body: &[Stmt]) {
             }
             if let Some(&i) = first_seen.get(&window) {
                 if i + BLOCK_WINDOW <= j {
-                    let line = Source::stmt_line(state.source, flat[j]);
                     // the finding anchors the LATER copy; the message names
                     // where the earlier one is, so the reader does not have
                     // to search the function for the twin (#151)
-                    let first_start = Source::stmt_line(state.source, flat[i]);
-                    let first_end = Source::line_of(state.source, flat[i + BLOCK_WINDOW - 1].range().end());
+                    let later_lines = block_lines(state.source, &flat[j..j + BLOCK_WINDOW]);
+                    let first_lines = block_lines(state.source, &flat[i..i + BLOCK_WINDOW]);
+                    let line = later_lines.0;
+                    let (first_start, first_end) = first_lines;
                     // the directive is truthful only for deep-equal blocks
                     // (raw keys match); renamed duplicates keep the finding
                     // but no fix — agents delete by hand (review bot)
