@@ -1,11 +1,14 @@
 //! `duplicate-block`: the same three-statement block twice in one function —
 //! one copy drifts from the other.
 
+use std::collections::BTreeSet;
+
 use ruff_python_ast::{AnyNodeRef, Stmt};
 use ruff_text_size::Ranged;
 
 use crate::{finding::Finding, source::Source, ScanState};
 
+use super::expr_walk::base_name_of;
 use super::{skel_children, Q};
 
 /// An identical statement block (>= 3 statements) appearing twice in one
@@ -133,8 +136,9 @@ pub fn duplicate_block_findings(state: &mut ScanState, module_body: &[Stmt]) {
                     // field or value, which is the parameterise case (#152
                     // reports those copies as noise; they are the
                     // parameterise case, so the words name it).
-                    let renamed =
-                        !exact && (0..BLOCK_WINDOW).all(|k| stmt_data_key(flat[i + k]) == stmt_data_key(flat[j + k]));
+                    let first_data: Vec<Vec<String>> = (0..BLOCK_WINDOW).map(|k| stmt_data_key(flat[i + k])).collect();
+                    let later_data: Vec<Vec<String>> = (0..BLOCK_WINDOW).map(|k| stmt_data_key(flat[j + k])).collect();
+                    let renamed = !exact && first_data == later_data;
                     let directive = if exact { " — fix: duplicate-block" } else { "" };
                     let message = if exact {
                         format!(
@@ -146,7 +150,8 @@ pub fn duplicate_block_findings(state: &mut ScanState, module_body: &[Stmt]) {
                         )
                     } else {
                         format!(
-                            "a {BLOCK_WINDOW}-statement block appears twice in this function — the first copy is at lines {first_start}-{first_end}. The statements repeat the same operation with a different type, field or value: parameterise the varying part (a mapping, a generic helper, or a loop over the variants) instead of repeating the block. If the two have diverged, reconcile them."
+                            "a {BLOCK_WINDOW}-statement block appears twice in this function — the first copy is at lines {first_start}-{first_end}. The statements repeat the same operation with a different type, field or value: the varying parts are {}; consider parameterising over them (a mapping, a generic helper, or a loop over the variants) instead of repeating the block. If the two have diverged, reconcile them.",
+                            varying_parts(&first_data, &later_data)
                         )
                     };
                     state.findings.push(Finding {
@@ -247,6 +252,7 @@ fn node_token(node: AnyNodeRef, kind: KeyKind) -> String {
 fn data_token(node: AnyNodeRef) -> Option<String> {
     Some(match node {
         AnyNodeRef::ExprAttribute(a) => format!("attr:{}", a.attr),
+        AnyNodeRef::ExprCall(c) => format!("call:{}", base_name_of(c.func.as_ref()).unwrap_or_default()),
         AnyNodeRef::ExprStringLiteral(s) => format!("str:{}", s.value.to_str()),
         AnyNodeRef::ExprBytesLiteral(b) => format!("bytes:{:?}", b.value),
         AnyNodeRef::ExprNumberLiteral(n) => format!("num:{:?}", n.value),
@@ -256,6 +262,50 @@ fn data_token(node: AnyNodeRef) -> Option<String> {
         AnyNodeRef::InterpolatedStringLiteralElement(s) => format!("str:{}", s.value.as_ref()),
         _ => return None,
     })
+}
+
+/// The names that differ between two copies, as readable pairs — the thing to
+/// consider parameterising over. The two keys come from the same shape, so
+/// their tokens align; only the data tokens can differ. Case duplicates
+/// (`people`/`People`) collapse to the first spelling.
+fn varying_parts(first: &[Vec<String>], later: &[Vec<String>]) -> String {
+    let mut pairs: BTreeSet<(String, String)> = BTreeSet::new();
+    for (a, b) in first.iter().zip(later) {
+        for (x, y) in a.iter().zip(b) {
+            if x == y {
+                continue;
+            }
+            let (Some(xv), Some(yv)) = (data_value(x), data_value(y)) else {
+                continue;
+            };
+            if xv.is_empty() || yv.is_empty() {
+                continue;
+            }
+            pairs.insert((xv.to_string(), yv.to_string()));
+        }
+    }
+    let mut shown: Vec<String> = Vec::new();
+    let mut seen_case: BTreeSet<(String, String)> = BTreeSet::new();
+    for (a, b) in pairs {
+        if !seen_case.insert((a.to_lowercase(), b.to_lowercase())) {
+            continue;
+        }
+        shown.push(format!("`{a}` vs `{b}`"));
+        if shown.len() == 3 {
+            break;
+        }
+    }
+    if shown.is_empty() {
+        "the varying part".to_string()
+    } else {
+        shown.join(", ")
+    }
+}
+
+/// The value behind a data token, when the token carries one.
+fn data_value(token: &str) -> Option<&str> {
+    let (kind, value) = token.split_once(':')?;
+    matches!(kind, "attr" | "str" | "num" | "bool" | "call" | "bytes").then_some(value)
 }
 
 /// The statement's own source text — the "identical" test for the delete

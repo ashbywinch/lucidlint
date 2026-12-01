@@ -2892,8 +2892,11 @@ mod tests {
         ));
         let d: Vec<&Finding> = f.iter().filter(|x| x.kind == "duplicate-block").collect();
         assert!(!d.is_empty(), "{f:?}");
+        // the varying names are named, so the reader knows what to
+        // parameterise over
+        assert!(d[0].message.contains("`plan` vs `watch`"), "{}", d[0].message);
         assert!(
-            d[0].message.contains("parameterise the varying part"),
+            d[0].message.contains("consider parameterising over them"),
             "{}",
             d[0].message
         );

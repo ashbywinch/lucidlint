@@ -158,7 +158,7 @@ with a why).
 | **unused** | **warn** | Python | A function or class defined in production code that's never referenced anywhere in the repo (same-file references count — Python only). |
 | **duplicate-def** | fail | Both | A module-scope def/class/import that shadows an earlier module-scope binding of the same name — the later definition wins legally, but it is a shadowing hazard (dispatch or edit mistake); rename one. |
 | **restating-docstring** | **warn** | Both | A docstring whose content words all appear in the body's own tokens — it restates the code; name the concept instead. |
-| **duplicate-block** | **warn** | Both | An identical statement block (≥3 statements) appearing twice in one function — duplicated work. Byte-identical copies: delete one. The same statements with a different type, field or value: parameterise the varying part (a mapping, a generic helper, or a loop over the variants), or reconcile the two if they have diverged. |
+| **duplicate-block** | **warn** | Both | An identical statement block (≥3 statements) appearing twice in one function — duplicated work. Byte-identical copies: delete one. The same statements with a different type, field or value: the finding names the varying parts; consider parameterising over them (a mapping, a generic helper, or a loop over the variants), or reconcile the two if they have diverged. |
 | **import-cycle** | fail | Both | Circular imports — restructure modules. |
 | **docs-link** | fail | Both | An internal MD link or backticked path does not resolve to an existing file. |
 | **docs-undiscoverable** | fail | Both | A doc file is not reachable from `AGENTS.md` (the repo's doc index) via the link graph. |
