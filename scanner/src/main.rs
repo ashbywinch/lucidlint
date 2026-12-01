@@ -214,6 +214,7 @@ impl FileScan {
             line: shape.line,
             end_line: shape.end_line,
             skeleton: shape.skeleton.clone(),
+            returns: shape.returns.clone(),
         })
     }
 }
@@ -342,6 +343,7 @@ impl Pipeline {
                                 line: def_line,
                                 end_line: Source::line_of(source, f.range().end()),
                                 skeleton: skel,
+                                returns: SkeletonWalk::return_type(source, f),
                             });
                         }
                     }

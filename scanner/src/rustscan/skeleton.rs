@@ -21,6 +21,17 @@ impl RsSkeleton {
         toks
     }
 
+    /// The declared return type as tokens — `None` for the implicit `()`.
+    /// The skeleton abstracts type names, so a pair that returns `Vec<Row>`
+    /// and `Vec<Cell>` looks like one function; the declared output is the
+    /// contract that tells them apart (#150).
+    pub(super) fn rs_return_type(sig: &Signature) -> Option<String> {
+        let syn::ReturnType::Type(_, ty) = &sig.output else {
+            return None;
+        };
+        Some(quote::quote!(#ty).to_string())
+    }
+
     fn skel_stmt(toks: &mut Vec<String>, s: &Stmt) {
         match s {
             Stmt::Local(l) => {

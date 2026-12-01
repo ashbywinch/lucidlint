@@ -1,5 +1,7 @@
 //! `duplicate`: two functions whose structural skeletons match at or above the
-//! similarity bar — a copy-paste fork that one edit can leave behind.
+//! similarity bar — a copy-paste fork that one edit can leave behind. A pair
+//! that declares different return types is not that fork: the copy already
+//! changed what its callers receive (#150).
 
 use rayon::prelude::*;
 
@@ -61,7 +63,7 @@ pub fn duplicate_findings(fns: &[SkeletonFn]) -> Vec<Finding> {
                         let two = (fns[j].line, fns[j].end_line);
                         let nested = fr.rel == fns[j].rel
                             && ((one.0 <= two.0 && two.1 <= one.1) || (two.0 <= one.0 && one.1 <= two.1));
-                        if nested {
+                        if nested || different_contract(fr, &fns[j]) {
                             continue;
                         }
                         if best.is_none_or(|(b, _)| j < b) {
@@ -90,4 +92,12 @@ pub fn duplicate_findings(fns: &[SkeletonFn]) -> Vec<Finding> {
         .collect();
     out.extend(results.into_iter().flatten());
     out
+}
+
+/// Two functions that declare different return types are not one function
+/// copied twice: the copy already changed what its callers receive, so
+/// "extract the shared logic into one function" would merge two contracts.
+/// An unannotated function carries no evidence either way, so it still pairs.
+fn different_contract(left: &SkeletonFn, right: &SkeletonFn) -> bool {
+    matches!((&left.returns, &right.returns), (Some(a), Some(b)) if a != b)
 }

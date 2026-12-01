@@ -15,6 +15,10 @@ pub struct SkeletonFn {
     /// inside its parent's span, which is containment, not copy-paste
     pub end_line: usize,
     pub skeleton: Vec<String>,
+    /// the declared return type, normalised — `None` when the definition
+    /// declares none. Two functions that declare different types return
+    /// different things, so the skeleton match alone is not a copy (#150).
+    pub returns: Option<String>,
 }
 
 /// One duplicate-module candidate (#26): a module or top-level class

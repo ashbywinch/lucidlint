@@ -11,6 +11,19 @@ use super::Q;
 pub struct SkeletonWalk;
 
 impl SkeletonWalk {
+    /// The declared return type as written, whitespace-normalised — `None`
+    /// when the definition declares none. The skeleton abstracts the type's
+    /// names (`int` and `str` both become `N`), so two copies of a reader
+    /// cannot be told apart by shape; the declared type is the contract that
+    /// can (#150).
+    pub fn return_type(source: &str, f: &StmtFunctionDef) -> Option<String> {
+        use ruff_text_size::Ranged;
+        let returns = f.returns.as_deref()?;
+        let range = returns.range();
+        let text = source.get(range.start().to_usize()..range.end().to_usize())?;
+        Some(text.split_whitespace().collect::<Vec<_>>().join(" "))
+    }
+
     pub fn fn_skeleton(f: &StmtFunctionDef) -> Vec<String> {
         use ruff_python_ast::AnyNodeRef;
         let mut toks: Vec<String> = Vec::new();

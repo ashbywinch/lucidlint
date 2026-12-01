@@ -57,7 +57,7 @@ pub use crate::fix_render::FixRender;
 pub use crate::forwarding::ForwarderFn;
 pub use crate::forwarding::ForwarderMethod;
 pub use crate::forwarding::RepoMethod;
-pub use crate::skeleton::{fn_skeleton, skel_children, Similarity, SkeletonFn, SkeletonModule, Q};
+pub use crate::skeleton::{fn_skeleton, skel_children, Similarity, SkeletonFn, SkeletonModule, SkeletonWalk, Q};
 pub use crate::suppressions::Suppressions;
 pub use builtin_shadow::shadow_findings;
 pub use class_facts::annotation_base_name;

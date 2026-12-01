@@ -740,6 +740,40 @@ def test_repo_wide_findings_report_at_the_repo_root_too(tmp_path, capsys):
     assert "never_called" in out
 
 
+# the same execute/fetchone/return shape, with different declared contracts:
+# a copy that already changed what the caller receives is not the same function
+DUPLICATE_COUNT_READER = code_fixture("duplicate_count_reader__187443e3.py")
+
+DUPLICATE_LABEL_READER = code_fixture("duplicate_label_reader__fdcf6da3.py")
+
+DUPLICATE_TOTAL_READER = code_fixture("duplicate_total_reader__54150925.py")
+
+
+def _pair_repo(tmp_path, left: str, right: str) -> Path:
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    (repo / "a.py").write_text(left)
+    (repo / "b.py").write_text(right)
+    return repo
+
+
+def test_duplicate_does_not_pair_functions_with_different_return_types(tmp_path, capsys):
+    """#150: two readers share the execute/fetchone shape but not the logic —
+    the SQL differs and so does the declared type the caller receives."""
+    repo = _pair_repo(tmp_path, DUPLICATE_COUNT_READER, DUPLICATE_LABEL_READER)
+    run_main(repo, "--warn")
+    out = capsys.readouterr().out
+    assert "similar to" not in out
+
+
+def test_duplicate_still_pairs_copies_that_declare_the_same_return_type(tmp_path, capsys):
+    # the inverse: the same shape behind one declared contract is still a fork
+    repo = _pair_repo(tmp_path, DUPLICATE_COUNT_READER, DUPLICATE_TOTAL_READER)
+    run_main(repo, "--warn")
+    out = capsys.readouterr().out
+    assert "similar to" in out
+
+
 # --------------------------------------------------------------------------- end-to-end edges
 def test_file_mode_single_file(tmp_path, capsys):
     repo = make_repo(tmp_path, app_src=SWALLOW_SRC)  # except Exception -> a finding

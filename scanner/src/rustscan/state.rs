@@ -535,6 +535,7 @@ impl<'a> RsState<'a> {
                         line,
                         end_line: block.span().end().line,
                         skeleton: skel,
+                        returns: RsSkeleton::rs_return_type(sig),
                     });
                 }
             }

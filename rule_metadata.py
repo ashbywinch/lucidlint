@@ -548,7 +548,8 @@ CATALOG = RuleCatalog([
          "or move it out of the class."),
     Rule("duplicate", "warn", "architecture", ("python", "rust"),
          "Dice similarity ≥ 0.9 (structural skeleton bigrams) — copy-paste; "
-         "extract the shared logic.",
+         "extract the shared logic. A pair that declares different return "
+         "types is not a copy: the copy already changed what callers receive.",
          display_group="standard"),
     Rule("mixed-module", "warn", "architecture", ("rust",),
          "A Rust module whose top-level definitions fall into parts that never "

@@ -514,6 +514,7 @@ mod tests {
             line: s.line,
             end_line: s.end_line,
             skeleton: s.skeleton.clone(),
+            returns: s.returns.clone(),
         }));
         pool.extend(sb.skeletons.iter().map(|s| crate::skeleton::SkeletonFn {
             rel: "b.rs".into(),
@@ -521,6 +522,7 @@ mod tests {
             line: s.line,
             end_line: s.end_line,
             skeleton: s.skeleton.clone(),
+            returns: s.returns.clone(),
         }));
         let dups = crate::checks::duplicate_findings(&pool);
         assert_eq!(dups.len(), 1, "{dups:?}");
