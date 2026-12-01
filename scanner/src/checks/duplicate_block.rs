@@ -2,6 +2,7 @@
 //! one copy drifts from the other.
 
 use ruff_python_ast::{AnyNodeRef, Stmt};
+use ruff_text_size::Ranged;
 
 use crate::{finding::Finding, source::Source, ScanState};
 
@@ -99,6 +100,11 @@ pub fn duplicate_block_findings(state: &mut ScanState, module_body: &[Stmt]) {
             if let Some(&i) = first_seen.get(&window) {
                 if i + BLOCK_WINDOW <= j {
                     let line = Source::stmt_line(state.source, flat[j]);
+                    // the finding anchors the LATER copy; the message names
+                    // where the earlier one is, so the reader does not have
+                    // to search the function for the twin (#151)
+                    let first_start = Source::stmt_line(state.source, flat[i]);
+                    let first_end = Source::line_of(state.source, flat[i + BLOCK_WINDOW - 1].range().end());
                     // the directive is truthful only for deep-equal blocks
                     // (raw keys match); renamed duplicates keep the finding
                     // but no fix — agents delete by hand (review bot)
@@ -111,7 +117,7 @@ pub fn duplicate_block_findings(state: &mut ScanState, module_body: &[Stmt]) {
                                             kind: "duplicate-block".into(),
                                             severity: "warn".into(),
                                             message: format!(
-                                                "a {BLOCK_WINDOW}-statement block appears twice in this function — duplicated work. If one block is a paste copy of the other, delete it. If these are intentional twins (parallel branches), the duplication is still the finding — extract the shared part. If a twin can diverge, it is a fork; if it cannot, it is a paste.{directive}"
+                                                "a {BLOCK_WINDOW}-statement block appears twice in this function — the first copy is at lines {first_start}-{first_end}. If one block is a paste copy of the other, delete it. If these are intentional twins (parallel branches), the duplication is still the finding — extract the shared part. If a twin can diverge, it is a fork; if it cannot, it is a paste.{directive}"
                                             ), });
                     break 'outer;
                 }

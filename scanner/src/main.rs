@@ -2832,10 +2832,12 @@ mod tests {
         let e: Vec<&Finding> = exact.iter().filter(|x| x.kind == "duplicate-block").collect();
         assert_eq!(e.len(), 1, "{exact:?}");
         // C1: the message names the mechanism (duplicated work) and the
-        // paste-vs-twin decision; the [MECHANICAL] delete wording is gone
+        // paste-vs-twin decision; the [MECHANICAL] delete wording is gone.
+        // #151: the finding anchors the later copy, so the message names the
+        // earlier one — the reader never has to search the function for it
         assert!(
             e[0].message
-                .contains("appears twice in this function — duplicated work."),
+                .contains("appears twice in this function — the first copy is at lines 2-4."),
             "{}",
             e[0].message
         );
@@ -2857,6 +2859,23 @@ mod tests {
             !r[0].message.contains("fix:"),
             "a renamed duplicate is not deep-equal — no directive: {}",
             r[0].message
+        );
+    }
+
+    #[test]
+    fn duplicate_block_span_includes_a_multiline_statement() {
+        // the first copy's end is the END of its last statement: a call split
+        // over three lines makes the block five lines, and a span that stopped
+        // at the call's first line would point the reader at the wrong extent
+        let f = scan_src(include_str!(
+            "../../tests/fixtures/rust/duplicate_block_span_includes_a_multiline_statement__01.py"
+        ));
+        let d: Vec<&Finding> = f.iter().filter(|x| x.kind == "duplicate-block").collect();
+        assert_eq!(d.len(), 1, "{f:?}");
+        assert!(
+            d[0].message.contains("the first copy is at lines 2-6."),
+            "{}",
+            d[0].message
         );
     }
 
