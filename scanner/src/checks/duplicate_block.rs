@@ -2,6 +2,7 @@
 //! one copy drifts from the other.
 
 use ruff_python_ast::{AnyNodeRef, Stmt};
+use ruff_text_size::Ranged;
 
 use crate::{finding::Finding, source::Source, ScanState};
 
@@ -13,6 +14,21 @@ use super::{skel_children, Q};
 /// class, where every page would be processed and billed twice). warn:
 /// repeated identical blocks are provably duplicated work.
 const BLOCK_WINDOW: usize = 3;
+
+/// The lines one copy of a block occupies: the first statement's line through
+/// the **end** line of the last statement. A statement split over several lines
+/// owns all of them, so the copy's end is the end of its last statement — not
+/// the line its last statement starts on.
+fn block_lines(source: &str, block: &[&Stmt]) -> (usize, usize) {
+    let Some(first) = block.first() else {
+        return (0, 0);
+    };
+    let start = Source::stmt_line(source, first);
+    let end = block
+        .last()
+        .map_or(start, |last| Source::line_of(source, last.range().end()));
+    (start, end)
+}
 
 fn flatten_stmts<'a>(stmts: &'a [Stmt], out: &mut Vec<&'a Stmt>) {
     for s in stmts {
@@ -98,7 +114,13 @@ pub fn duplicate_block_findings(state: &mut ScanState, module_body: &[Stmt]) {
             }
             if let Some(&i) = first_seen.get(&window) {
                 if i + BLOCK_WINDOW <= j {
-                    let line = Source::stmt_line(state.source, flat[j]);
+                    // the finding anchors the LATER copy; the message names
+                    // where the earlier one is, so the reader does not have
+                    // to search the function for the twin (#151)
+                    let later_lines = block_lines(state.source, &flat[j..j + BLOCK_WINDOW]);
+                    let first_lines = block_lines(state.source, &flat[i..i + BLOCK_WINDOW]);
+                    let line = later_lines.0;
+                    let (first_start, first_end) = first_lines;
                     // the directive is truthful only for deep-equal blocks
                     // (raw keys match); renamed duplicates keep the finding
                     // but no fix — agents delete by hand (review bot)
@@ -111,7 +133,7 @@ pub fn duplicate_block_findings(state: &mut ScanState, module_body: &[Stmt]) {
                                             kind: "duplicate-block".into(),
                                             severity: "warn".into(),
                                             message: format!(
-                                                "a {BLOCK_WINDOW}-statement block appears twice in this function — duplicated work. If one block is a paste copy of the other, delete it. If these are intentional twins (parallel branches), the duplication is still the finding — extract the shared part. If a twin can diverge, it is a fork; if it cannot, it is a paste.{directive}"
+                                                "a {BLOCK_WINDOW}-statement block appears twice in this function — the first copy is at lines {first_start}-{first_end}. If one block is a paste copy of the other, delete it. If these are intentional twins (parallel branches), the duplication is still the finding — extract the shared part. If a twin can diverge, it is a fork; if it cannot, it is a paste.{directive}"
                                             ), });
                     break 'outer;
                 }

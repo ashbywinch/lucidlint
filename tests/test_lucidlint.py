@@ -797,6 +797,19 @@ def test_duplicate_names_a_shared_algorithm_when_the_types_differ(tmp_path, caps
     assert "one base" in out
 
 
+def test_duplicate_block_names_the_first_copy(tmp_path, capsys):
+    """#151: "appears twice" with one coordinate makes the reader search the
+    function; the finding names where the first copy is."""
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    (repo / "loft").mkdir()
+    (repo / "loft" / "identities.py").write_text(code_fixture("duplicate_block_twin_loops__accb0936.py"))
+    run_main(repo, "--warn")
+    out = capsys.readouterr().out
+    assert "duplicate-block" in out
+    assert "first copy is at lines 4-6" in out
+
+
 # --------------------------------------------------------------------------- end-to-end edges
 def test_file_mode_single_file(tmp_path, capsys):
     repo = make_repo(tmp_path, app_src=SWALLOW_SRC)  # except Exception -> a finding
