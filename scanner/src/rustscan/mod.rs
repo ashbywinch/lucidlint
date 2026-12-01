@@ -242,8 +242,31 @@ mod tests {
     fn unnamed_condition_joins_facts() {
         let fs = scan(&fixture("unnamed_condition_rs.rs"));
         let hits: Vec<&Finding> = fs.iter().filter(|f| f.kind == "unnamed-condition").collect();
-        assert_eq!(hits.len(), 1, "{fs:?}"); // `decide`; `joins` is the whole fn
-        assert!(hits[0].message.contains("about a, b, and ready"), "{}", hits[0].message);
+        assert_eq!(hits.len(), 2, "{fs:?}"); // `decide` and `spans_lines`; `joins` is the whole fn
+        let message = |name: &str| {
+            hits.iter()
+                .find(|f| f.function == name)
+                .unwrap_or_else(|| panic!("{name} fires: {fs:?}"))
+                .message
+                .clone()
+        };
+        assert!(
+            message("decide").contains("about a, b, and ready"),
+            "{}",
+            message("decide")
+        );
+        // #158: the message lists the terms the count is about, from the source
+        assert!(
+            message("decide").contains("are joined here (a.low > b.high, ready, a.thickness > 2.0),"),
+            "{}",
+            message("decide")
+        );
+        // a term written across source lines is one term on one report line
+        assert!(
+            message("spans_lines").contains("are joined here (owner.low > 0.0, record.high < owner.high, ready),"),
+            "{}",
+            message("spans_lines")
+        );
         // a named predicate (bare body) and a self-only condition are silent
         let ok = scan(&fixture("unnamed_condition_rs_ok.rs"));
         assert!(!has_kind(&ok, "unnamed-condition"), "{ok:?}");

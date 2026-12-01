@@ -5647,6 +5647,51 @@ mod tests {
     }
 
     #[test]
+    fn unnamed_condition_message_names_the_terms_it_counts() {
+        // #158: "3 facts about q1 and q2" counted the operands but named only
+        // the nouns, so the reader could not see which three terms the message
+        // meant — one of them is the combination of the other two. The message
+        // now lists the terms the count is about.
+        let f = scan_src(include_str!(
+            "../../tests/fixtures/rust/unnamed_condition_names_each_term_detected__01.py"
+        ));
+        let hits: Vec<&Finding> = f.iter().filter(|x| x.kind == "unnamed-condition").collect();
+        assert_eq!(hits.len(), 4, "{f:?}");
+        let message = |name: &str| {
+            hits.iter()
+                .find(|h| h.function == name)
+                .unwrap_or_else(|| panic!("{name} fires: {f:?}"))
+                .message
+                .clone()
+        };
+        assert!(
+            message("same_non_empty").contains("are joined here (q1, q2, q2 == q1),"),
+            "{}",
+            message("same_non_empty")
+        );
+        assert!(
+            message("strongest").contains("are joined here (overlap, best is None, overlap > best.overlap),"),
+            "{}",
+            message("strongest")
+        );
+        // the inverse case the narrowing in #158 would silence: a decision over
+        // two records is still one unnamed decision
+        assert!(
+            message("settled").contains("are joined here (user.active, order.paid, not user.locked),"),
+            "{}",
+            message("settled")
+        );
+        // a condition written across source lines is still one line in the
+        // report, and each term keeps its own words
+        assert!(
+            message("allowed")
+                .contains("are joined here (owner.active, record.owner_id == owner.id, validate( record, scope )),"),
+            "{}",
+            message("allowed")
+        );
+    }
+
+    #[test]
     fn unnamed_condition_sees_a_nested_bool_op_in_a_comparison() {
         // `a > (b or c)` is ONE operand at the top level and three nouns
         // inside it — the nested-BoolOp arm of operand_nouns is live
