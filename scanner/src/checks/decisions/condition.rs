@@ -159,7 +159,8 @@ impl UnnamedCondition {
             return;
         }
         let facts = Self::bool_operands(unit).map_or(operands.len(), |v| v.len());
-        let message = Self::condition_message(facts, &nouns, ctx.scope.class);
+        let terms = Self::condition_terms(unit, ctx.source);
+        let message = Self::condition_message(facts, &terms, &nouns, ctx.scope.class);
         state.findings.push(Finding {
             logical_start: None,
             seam_members: Vec::new(),
@@ -206,9 +207,45 @@ impl UnnamedCondition {
         (top, Self::condition_nouns(top))
     }
 
+    /// The condition's own terms, in source order: the reader can check the
+    /// count the message states, and sees the term that combines two others
+    /// (`q2 == q1`) instead of reading it as a third noun (#158).
+    fn condition_terms(unit: &Expr, source: &str) -> String {
+        if Self::bool_operands(unit).is_none() {
+            return String::new();
+        }
+        format!(" ({})", Self::term_texts(unit, source).join(", "))
+    }
+
+    /// One term per operand `bool_operands` counts, with a leading `not` kept:
+    /// `not user.locked` is the test the code writes, and the message must not
+    /// report it as `user.locked`.
+    fn term_texts(expr: &Expr, source: &str) -> Vec<String> {
+        match expr {
+            Expr::BoolOp(b) => b.values.iter().flat_map(|v| Self::term_texts(v, source)).collect(),
+            Expr::UnaryOp(u) if matches!(u.op, ruff_python_ast::UnaryOp::Not) => Self::term_texts(&u.operand, source)
+                .into_iter()
+                .map(|t| format!("not {t}"))
+                .collect(),
+            other => vec![Self::source_text(other, source)],
+        }
+    }
+
+    /// One operand as the reader sees it on the line: a condition split across
+    /// source lines is still one term.
+    fn source_text(expr: &Expr, source: &str) -> String {
+        let range = expr.range();
+        source[range.start().to_usize()..range.end().to_usize()]
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
     /// The message names the object and the action; the signature is the
     /// extraction's business, so it is never prescribed.
-    fn condition_message(facts: usize, nouns: &[String], class: Option<&str>) -> String {
+    fn condition_message(facts: usize, terms: &str, nouns: &[String], class: Option<&str>) -> String {
         let owner = class.unwrap_or("the class this code belongs to");
         let display: Vec<String> = nouns
             .iter()
@@ -233,17 +270,17 @@ impl UnnamedCondition {
         };
         if nouns.len() == 1 {
             format!(
-                "{facts} facts about {subject} are joined here, and nothing states what they mean together. \
+                "{facts} facts about {subject} are joined here{terms}, and nothing states what they mean together. \
              Name the decision as a predicate over {subject}, and call it here."
             )
         } else if nouns.iter().any(|n| n == "self") {
             format!(
-                "{facts} facts about {subject} are joined here, and nothing states what they mean together. \
+                "{facts} facts about {subject} are joined here{terms}, and nothing states what they mean together. \
              Name the decision as a method on {owner}, and call it here."
             )
         } else {
             format!(
-                "{facts} facts about {subject} are joined here, and nothing states what they mean together. \
+                "{facts} facts about {subject} are joined here{terms}, and nothing states what they mean together. \
              Name the decision as a predicate, and call it here."
             )
         }

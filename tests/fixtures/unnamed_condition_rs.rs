@@ -16,3 +16,14 @@ fn decide(a: &Line, b: &Line, ready: bool) -> bool {
     }
     false
 }
+
+fn spans_lines(owner: &Line, record: &Line, ready: bool) -> bool {
+    if owner.low > 0.0
+        && record.high
+            < owner.high
+        && ready
+    {
+        return true;
+    }
+    false
+}

@@ -1,6 +1,7 @@
 //! The Rust arm of `unnamed-condition` and `unnamed-classification`: the nouns a
 //! condition is about, and what the extraction would be called.
 
+use syn::spanned::Spanned;
 use syn::{BinOp, Expr, Member};
 
 use super::RsStruct;
@@ -97,9 +98,59 @@ impl RsDecision {
         noun.chars().next().is_some_and(|c| c.is_uppercase()) || structs.iter().any(|s| s.name == noun)
     }
 
+    /// The condition's own terms, in source order, read from their spans: the
+    /// reader can check the count the message states (#158). A term whose span
+    /// yields no text is left out rather than invented.
+    pub(super) fn rs_condition_terms(operands: &[&Expr], source: &str) -> String {
+        let starts = Self::line_starts(source);
+        // every term or none: a list shorter than the count would say the
+        // condition writes tests it does not
+        let Some(terms) = operands
+            .iter()
+            .map(|e| Self::spanned_text(source, &starts, e.span()))
+            .collect::<Option<Vec<String>>>()
+        else {
+            return String::new();
+        };
+        format!(" ({})", terms.join(", "))
+    }
+
+    /// Byte offset of the start of every source line (0-based line index).
+    fn line_starts(source: &str) -> Vec<usize> {
+        std::iter::once(0)
+            .chain(
+                source
+                    .bytes()
+                    .enumerate()
+                    .filter(|(_, byte)| *byte == b'\n')
+                    .map(|(i, _)| i + 1),
+            )
+            .collect()
+    }
+
+    /// One spanned node's source text on one line — a condition split across
+    /// lines is still one term, and the line breaks would break the report.
+    /// syn's columns are byte offsets into the line (the reading the schema col
+    /// uses); a span that does not land on a character boundary yields nothing
+    /// rather than a wrong term.
+    fn spanned_text(source: &str, starts: &[usize], span: proc_macro2::Span) -> Option<String> {
+        let start = span.start();
+        let end = span.end();
+        let start_off = starts.get(start.line.checked_sub(1)?)? + start.column;
+        let end_off = starts.get(end.line.checked_sub(1)?)? + end.column;
+        let collapsed = source
+            .get(start_off..end_off)?
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        (!collapsed.is_empty()).then_some(collapsed)
+    }
+
     /// The message names the object and the action; the signature is the
     /// extraction's business, so it is never prescribed.
-    pub(super) fn rs_condition_message(facts: usize, nouns: &[String], owner: Option<&str>) -> String {
+    pub(super) fn rs_condition_message(facts: usize, terms: &str, nouns: &[String], owner: Option<&str>) -> String {
         let owner = owner.unwrap_or("the type this code belongs to");
         let display: Vec<String> = nouns
             .iter()
@@ -124,17 +175,17 @@ impl RsDecision {
         };
         if nouns.len() == 1 {
             format!(
-                "{facts} facts about {subject} are joined here, and nothing states what they mean together. \
+                "{facts} facts about {subject} are joined here{terms}, and nothing states what they mean together. \
                  Name the decision as a predicate over {subject}, and call it here."
             )
         } else if nouns.iter().any(|n| n == "self") {
             format!(
-                "{facts} facts about {subject} are joined here, and nothing states what they mean together. \
+                "{facts} facts about {subject} are joined here{terms}, and nothing states what they mean together. \
                  Name the decision as a method on {owner}, and call it here."
             )
         } else {
             format!(
-                "{facts} facts about {subject} are joined here, and nothing states what they mean together. \
+                "{facts} facts about {subject} are joined here{terms}, and nothing states what they mean together. \
                  Name the decision as a predicate, and call it here."
             )
         }

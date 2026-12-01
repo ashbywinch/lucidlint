@@ -335,7 +335,8 @@ impl<'a> RsState<'a> {
         if !RsDecision::names_a_decision(&nouns) {
             return;
         }
-        let message = RsDecision::rs_condition_message(operands.len(), &nouns, self.current_impl.as_deref());
+        let terms = RsDecision::rs_condition_terms(&operands, self.source);
+        let message = RsDecision::rs_condition_message(operands.len(), &terms, &nouns, self.current_impl.as_deref());
         self.finding("unnamed-condition", "warn", cond.span().start().line, &fn_name, message);
     }
 
