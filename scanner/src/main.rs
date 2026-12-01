@@ -2831,10 +2831,9 @@ mod tests {
         ));
         let e: Vec<&Finding> = exact.iter().filter(|x| x.kind == "duplicate-block").collect();
         assert_eq!(e.len(), 1, "{exact:?}");
-        // C1: the message names the mechanism (duplicated work) and the
-        // paste-vs-twin decision; the [MECHANICAL] delete wording is gone.
         // #151: the finding anchors the later copy, so the message names the
-        // earlier one — the reader never has to search the function for it
+        // earlier one. Identical statements are a paste: delete one, and the
+        // mechanical fix rides only there (#152).
         assert!(
             e[0].message
                 .contains("appears twice in this function — the first copy is at lines 2-4."),
@@ -2842,19 +2841,23 @@ mod tests {
             e[0].message
         );
         assert!(
-            e[0].message
-                .contains("If one block is a paste copy of the other, delete it."),
+            e[0].message.contains("The two blocks are identical: delete one."),
             "{}",
             e[0].message
         );
-        assert!(e[0].message.contains("extract the shared part"), "{}", e[0].message);
-        assert!(!e[0].message.contains("delete the second copy"), "{}", e[0].message);
         assert!(e[0].message.contains("fix: duplicate-block"), "{}", e[0].message);
         let renamed = scan_src(include_str!(
             "../../tests/fixtures/rust/duplicate_block_directive_only_for_exact_duplicates__02.py"
         ));
         let r: Vec<&Finding> = renamed.iter().filter(|x| x.kind == "duplicate-block").collect();
         assert_eq!(r.len(), 1, "{renamed:?}");
+        // a renamed copy is the same statements with different local names:
+        // keep one, and no mechanical fix applies
+        assert!(
+            r[0].message.contains("different local names: keep one"),
+            "{}",
+            r[0].message
+        );
         assert!(
             !r[0].message.contains("fix:"),
             "a renamed duplicate is not deep-equal — no directive: {}",
@@ -2877,6 +2880,24 @@ mod tests {
             "{}",
             d[0].message
         );
+    }
+
+    #[test]
+    fn duplicate_block_does_not_call_attribute_variants_identical() {
+        // Issue #152: a dispatch chain's branches differ only by the command
+        // attribute — the same operation over a varying value, so the remedy
+        // is parameterisation, not "delete one", and no mechanical fix rides.
+        let f = scan_src(include_str!(
+            "../../tests/fixtures/rust/duplicate_block_attribute_variants_fires__01.py"
+        ));
+        let d: Vec<&Finding> = f.iter().filter(|x| x.kind == "duplicate-block").collect();
+        assert!(!d.is_empty(), "{f:?}");
+        assert!(
+            d[0].message.contains("parameterise the varying part"),
+            "{}",
+            d[0].message
+        );
+        assert!(!d[0].message.contains("fix:"), "{}", d[0].message);
     }
 
     #[test]

@@ -711,8 +711,10 @@ CATALOG = RuleCatalog([
          fix="restating-docstring"),
     Rule("duplicate-block", "warn", "style", ("python", "rust"),
          "An identical statement block (≥3 statements) appearing twice in one "
-         "function — duplicated work (an edit mistake?); delete the second "
-         "copy.",
+         "function — duplicated work. Byte-identical copies: delete one. The "
+         "same statements with a different type, field or value: parameterise "
+         "the varying part (a mapping, a generic helper, or a loop over the "
+         "variants), or reconcile the two if they have diverged.",
          fix="duplicate-block"),
     Rule("import-cycle", "fail", "style", ("python", "rust"),
          "Circular imports — restructure modules.",
