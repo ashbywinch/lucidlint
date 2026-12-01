@@ -808,6 +808,11 @@ def test_duplicate_block_names_the_first_copy(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "duplicate-block" in out
     assert "first copy is at lines 4-6" in out
+    # the twin loops vary by collection (people/places): the finding names the
+    # varying value and asks the reader to take it as a parameter
+    assert "the value varies" in out
+    assert "`people` / `places`" in out
+    assert "takes the varying value as a parameter" in out
 
 
 # --------------------------------------------------------------------------- end-to-end edges
