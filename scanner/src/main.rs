@@ -2892,11 +2892,35 @@ mod tests {
         ));
         let d: Vec<&Finding> = f.iter().filter(|x| x.kind == "duplicate-block").collect();
         assert!(!d.is_empty(), "{f:?}");
-        // the varying names are named, so the reader knows what to
-        // parameterise over
-        assert!(d[0].message.contains("`plan` vs `watch`"), "{}", d[0].message);
+        // the value that varies is named, and the message asks the reader to
+        // take it as a parameter — never "parameterise over a name"
+        assert!(d[0].message.contains("the value varies"), "{}", d[0].message);
+        assert!(d[0].message.contains("`plan` / `watch`"), "{}", d[0].message);
         assert!(
-            d[0].message.contains("consider parameterising over them"),
+            d[0].message.contains("takes the varying value as a parameter"),
+            "{}",
+            d[0].message
+        );
+        assert!(!d[0].message.contains("fix:"), "{}", d[0].message);
+    }
+
+    #[test]
+    fn duplicate_block_names_the_type_that_varies() {
+        // Issue #152: the store wiring constructs a different class per line —
+        // the parameter is the type, so the message says so and names the pairs
+        let f = scan_src(include_str!(
+            "../../tests/fixtures/rust/duplicate_block_type_variants_fires__01.py"
+        ));
+        let d: Vec<&Finding> = f.iter().filter(|x| x.kind == "duplicate-block").collect();
+        assert!(!d.is_empty(), "{f:?}");
+        assert!(d[0].message.contains("the type varies"), "{}", d[0].message);
+        assert!(
+            d[0].message.contains("consider parameterising the type"),
+            "{}",
+            d[0].message
+        );
+        assert!(
+            d[0].message.contains("People") && d[0].message.contains("Documents"),
             "{}",
             d[0].message
         );
