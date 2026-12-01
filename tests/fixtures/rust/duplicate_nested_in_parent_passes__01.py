@@ -13,7 +13,7 @@ def api_fetch(client):
 
 
 def other_fetch(client):
-    a = client.post("/other")
+    a = client.get(request)
     b = a.status_code
     if b >= 400:
         raise RuntimeError(a.text)

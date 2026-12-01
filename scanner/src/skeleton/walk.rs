@@ -17,11 +17,88 @@ impl SkeletonWalk {
     /// cannot be told apart by shape; the declared type is the contract that
     /// can (#150).
     pub fn return_type(source: &str, f: &StmtFunctionDef) -> Option<String> {
+        Self::annotation_text(source, f.returns.as_deref()?)
+    }
+
+    /// An annotation as written, whitespace-normalised — the spelling the
+    /// code compares, so two identical annotations always match.
+    fn annotation_text(source: &str, e: &ruff_python_ast::Expr) -> Option<String> {
         use ruff_text_size::Ranged;
-        let returns = f.returns.as_deref()?;
-        let range = returns.range();
-        let text = source.get(range.start().to_usize()..range.end().to_usize())?;
-        Some(text.split_whitespace().collect::<Vec<_>>().join(" "))
+        let range = e.range();
+        source
+            .get(range.start().to_usize()..range.end().to_usize())
+            .map(|t| t.split_whitespace().collect::<Vec<_>>().join(" "))
+    }
+
+    /// The annotated parameter types, in order — `self`/`cls` excluded (the
+    /// receiver is not a contract). Two functions whose parameters declare
+    /// different types serve different callers (#150).
+    pub fn parameter_types(source: &str, f: &StmtFunctionDef) -> Vec<String> {
+        let params = &f.parameters;
+        let mut out = Vec::new();
+        for p in params.posonlyargs.iter().chain(&params.args).chain(&params.kwonlyargs) {
+            if matches!(p.parameter.name.as_str(), "self" | "cls") {
+                continue;
+            }
+            if let Some(ty) = p
+                .parameter
+                .annotation
+                .as_deref()
+                .and_then(|a| Self::annotation_text(source, a))
+            {
+                out.push(ty);
+            }
+        }
+        for extra in [params.vararg.as_deref(), params.kwarg.as_deref()]
+            .into_iter()
+            .flatten()
+        {
+            if let Some(ty) = extra
+                .annotation
+                .as_deref()
+                .and_then(|a| Self::annotation_text(source, a))
+            {
+                out.push(ty);
+            }
+        }
+        out
+    }
+
+    /// The domain data the body names: string literals and attribute names,
+    /// sorted and unique. The skeleton collapses both (`"SELECT …"` and
+    /// `.execute` become opaque tokens), so two functions over different
+    /// tables or fields look identical; this is the signature that tells them
+    /// apart (#150). The leading docstring is prose, not data.
+    pub fn data_signature(f: &StmtFunctionDef) -> Vec<String> {
+        use std::collections::BTreeSet;
+
+        use ruff_python_ast::Expr;
+        use ruff_python_ast::Stmt;
+        let mut out: BTreeSet<String> = BTreeSet::new();
+        let mut queue: Vec<Q> = Vec::new();
+        for (i, s) in f.body.iter().enumerate() {
+            if i == 0 && matches!(s, Stmt::Expr(e) if matches!(e.value.as_ref(), Expr::StringLiteral(_))) {
+                continue;
+            }
+            queue.push(Q::N(AnyNodeRef::from(s)));
+        }
+        let mut qi = 0usize;
+        while qi < queue.len() {
+            if let Q::N(n) = queue[qi] {
+                match n {
+                    AnyNodeRef::ExprStringLiteral(s) => {
+                        out.insert(s.value.to_str().to_string());
+                    }
+                    AnyNodeRef::ExprAttribute(a) => {
+                        out.insert(a.attr.to_string());
+                    }
+                    _ => {}
+                }
+                Self::skel_children(n, &mut queue);
+            }
+            qi += 1;
+        }
+        out.into_iter().collect()
     }
 
     pub fn fn_skeleton(f: &StmtFunctionDef) -> Vec<String> {

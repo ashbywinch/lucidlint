@@ -19,6 +19,15 @@ pub struct SkeletonFn {
     /// declares none. Two functions that declare different types return
     /// different things, so the skeleton match alone is not a copy (#150).
     pub returns: Option<String>,
+    /// the annotated parameter types, in order, normalised (the receiver is
+    /// not a contract). Different parameter types mean different callers.
+    pub params: Vec<String>,
+    /// the domain data the body names — its string literals and attribute
+    /// names, sorted and unique. The skeleton abstracts both, so two functions
+    /// over different tables or fields look identical; this is the signature
+    /// that tells them apart (#150). An empty set means the body names no
+    /// data (pure arithmetic), not "no evidence".
+    pub data: Vec<String>,
 }
 
 /// One duplicate-module candidate (#26): a module or top-level class

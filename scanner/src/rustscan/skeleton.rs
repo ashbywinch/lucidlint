@@ -1,6 +1,8 @@
 //! The Rust skeleton: a signature and body with names and literals abstracted
 //! away, so two functions can be compared by shape.
 
+use std::collections::BTreeSet;
+
 use syn::{BinOp, Block, Expr, Item, Pat, Signature, Stmt};
 
 /// The Rust skeleton: a signature and body with names and literals abstracted away.
@@ -30,6 +32,49 @@ impl RsSkeleton {
             return None;
         };
         Some(quote::quote!(#ty).to_string())
+    }
+
+    /// The parameter types as written, in order — the receiver is not a
+    /// contract. Two functions whose parameters declare different types serve
+    /// different callers (#150).
+    pub(super) fn rs_params(sig: &Signature) -> Vec<String> {
+        sig.inputs
+            .iter()
+            .filter_map(|arg| match arg {
+                syn::FnArg::Receiver(_) => None,
+                syn::FnArg::Typed(t) => Some(quote::quote!(#t.ty).to_string()),
+            })
+            .collect()
+    }
+
+    /// The domain data the body names: string literals, field names and method
+    /// names, sorted and unique. The skeleton abstracts all three, so two
+    /// functions over different values look identical (#150).
+    pub(super) fn rs_data(block: &Block) -> Vec<String> {
+        use syn::visit::Visit;
+
+        struct Data(BTreeSet<String>);
+        impl<'ast> Visit<'ast> for Data {
+            fn visit_expr_lit(&mut self, node: &'ast syn::ExprLit) {
+                if let syn::Lit::Str(s) = &node.lit {
+                    self.0.insert(s.value());
+                }
+                syn::visit::visit_expr_lit(self, node);
+            }
+            fn visit_expr_field(&mut self, node: &'ast syn::ExprField) {
+                if let syn::Member::Named(id) = &node.member {
+                    self.0.insert(id.to_string());
+                }
+                syn::visit::visit_expr_field(self, node);
+            }
+            fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
+                self.0.insert(node.method.to_string());
+                syn::visit::visit_expr_method_call(self, node);
+            }
+        }
+        let mut data = Data(BTreeSet::new());
+        data.visit_block(block);
+        data.0.into_iter().collect()
     }
 
     fn skel_stmt(toks: &mut Vec<String>, s: &Stmt) {

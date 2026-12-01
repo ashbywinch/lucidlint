@@ -515,6 +515,8 @@ mod tests {
             end_line: s.end_line,
             skeleton: s.skeleton.clone(),
             returns: s.returns.clone(),
+            params: s.params.clone(),
+            data: s.data.clone(),
         }));
         pool.extend(sb.skeletons.iter().map(|s| crate::skeleton::SkeletonFn {
             rel: "b.rs".into(),
@@ -523,10 +525,65 @@ mod tests {
             end_line: s.end_line,
             skeleton: s.skeleton.clone(),
             returns: s.returns.clone(),
+            params: s.params.clone(),
+            data: s.data.clone(),
         }));
         let dups = crate::checks::duplicate_findings(&pool);
         assert_eq!(dups.len(), 1, "{dups:?}");
         assert!(dups[0].message.contains("beta"));
+    }
+
+    fn pair_pool(scans: &[(&str, RustScan)]) -> Vec<crate::skeleton::SkeletonFn> {
+        scans
+            .iter()
+            .flat_map(|(rel, scan)| {
+                scan.skeletons.iter().map(move |s| crate::skeleton::SkeletonFn {
+                    rel: (*rel).into(),
+                    name: s.name.clone(),
+                    line: s.line,
+                    end_line: s.end_line,
+                    skeleton: s.skeleton.clone(),
+                    returns: s.returns.clone(),
+                    params: s.params.clone(),
+                    data: s.data.clone(),
+                })
+            })
+            .collect()
+    }
+
+    /// A reader long enough to be a duplicate candidate, over `table`.
+    fn rust_reader(name: &str, table: &str) -> String {
+        format!(
+            "fn {name}(conn: &Conn) -> Option<u32> {{\n    let row = conn.fetch(\"SELECT count FROM {table} WHERE id = ?\")?;\n    let value = row;\n    let scaled = value * 2;\n    let bounded = scaled.min(100);\n    Some(bounded)\n}}\n"
+        )
+    }
+
+    #[test]
+    fn duplicate_skips_rust_fns_over_different_data() {
+        // the same shape and contract over different tables: different work (#150)
+        let a = rust_reader("read_a", "alpha");
+        let b = rust_reader("read_b", "beta");
+        let pool = pair_pool(&[
+            ("a.rs", RustScan::scan(&a, "a.rs", true)),
+            ("b.rs", RustScan::scan(&b, "b.rs", true)),
+        ]);
+        assert!(!pool.is_empty(), "both functions must be duplicate candidates");
+        let dups = crate::checks::duplicate_findings(&pool);
+        assert!(dups.is_empty(), "{dups:?}");
+    }
+
+    #[test]
+    fn duplicate_pairs_rust_fns_over_the_same_data() {
+        // the control: the same literal is the same work, whatever the names
+        let a = rust_reader("read_a", "alpha");
+        let b = rust_reader("read_b", "alpha");
+        let pool = pair_pool(&[
+            ("a.rs", RustScan::scan(&a, "a.rs", true)),
+            ("b.rs", RustScan::scan(&b, "b.rs", true)),
+        ]);
+        assert!(!pool.is_empty(), "both functions must be duplicate candidates");
+        let dups = crate::checks::duplicate_findings(&pool);
+        assert_eq!(dups.len(), 1, "{dups:?}");
     }
 
     // ------------------------------------------------------------- module graph

@@ -215,6 +215,8 @@ impl FileScan {
             end_line: shape.end_line,
             skeleton: shape.skeleton.clone(),
             returns: shape.returns.clone(),
+            params: shape.params.clone(),
+            data: shape.data.clone(),
         })
     }
 }
@@ -344,6 +346,8 @@ impl Pipeline {
                                 end_line: Source::line_of(source, f.range().end()),
                                 skeleton: skel,
                                 returns: SkeletonWalk::return_type(source, f),
+                                params: SkeletonWalk::parameter_types(source, f),
+                                data: SkeletonWalk::data_signature(f),
                             });
                         }
                     }
