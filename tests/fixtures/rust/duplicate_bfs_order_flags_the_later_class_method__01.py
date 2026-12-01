@@ -7,8 +7,8 @@ def span(grid, row, c0, c1):
 
 class Grid:
     def cell_rect(self, r, c):
-        lat_min = max(self.bbox.a, self.bbox.a + r * self.lat_deg)
-        lat_max = min(self.bbox.b, self.bbox.a + (r + 1) * self.lat_deg)
-        lon_min = max(self.bbox.c, self.bbox.c + c * self.lon_deg)
-        lon_max = min(self.bbox.d, self.bbox.c + (c + 1) * self.lon_deg)
+        lat_min = max(self.a, self.a + r * self.d)
+        lat_max = min(self.b, self.a + (r + 1) * self.d)
+        lon_min = max(self.c, self.c + c * self.e)
+        lon_max = min(self.d, self.c + (c + 1) * self.e)
         return Rect(lat_min, lat_max, lon_min, lon_max)

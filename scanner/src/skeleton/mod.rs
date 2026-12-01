@@ -11,8 +11,6 @@ mod walk;
 pub use interner::BigramInterner;
 pub use types::{SkeletonFn, SkeletonModule, Q};
 
-use walk::SkeletonWalk;
-
 /// A function's structural skeleton.
 pub fn fn_skeleton(f: &StmtFunctionDef) -> Vec<String> {
     SkeletonWalk::fn_skeleton(f)
@@ -23,3 +21,4 @@ pub fn skel_children<'a>(node: AnyNodeRef<'a>, queue: &mut Vec<Q<'a>>) {
     SkeletonWalk::skel_children(node, queue)
 }
 pub use similarity::Similarity;
+pub use walk::SkeletonWalk;
