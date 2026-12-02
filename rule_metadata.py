@@ -837,10 +837,14 @@ CATALOG = RuleCatalog([
          "`.map(..).collect()` when the loop creates the collection (over the "
          "indices for an `acc[i] = v` store), `.filter(..)` for the guarded write, "
          "`.extend(..)` when the loop only pushes onto a collection that already "
-         "held items). Python: the target must be the loop's own fresh collection, "
-         "and the loop must not read it in its iterable — that is a traversal (a "
-         "`while` drain, or no loop at all), not a comprehension; a `for ... else` "
-         "is not a comprehension either.",
+         "held items). Python: the target must be the loop's own fresh collection "
+         "(not a parameter, an earlier binding, or the loop's own iteration "
+         "variable), and the loop must not read it in its iterable — that is a "
+         "traversal (a `while` drain, or no loop at all), not a comprehension — "
+         "nor in the item it appends, its if-guard, or a store's index or value "
+         "(a running ordinal, a prior element, a guard on its length): that is a "
+         "scan over growing state, and no comprehension carries it. A `for ... "
+         "else` is not a comprehension either.",
          display_group="loop-pipeline", fix="loop-pipeline"),
     Rule("mutating-loop", "warn", "advice", ("python", "rust"),
          "A loop that mutates >=2 pieces of state that survive it (Python: "
