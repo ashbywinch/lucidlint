@@ -92,13 +92,75 @@ impl LoopFamily {
     }
 
     /// Is this loop a comprehension build of its OWN fresh target? The target
-    /// must be fresh (not a parameter or an earlier binding), the loop must not
-    /// read the collection it grows (a traversal, not a build — its readable
-    /// form is a `while` drain, or no loop at all when it starts empty), it must
-    /// have no `else` arm (a comprehension has none), and the body must be the
-    /// one collection mutation. `fresh` is the caller's binding fact.
+    /// must be fresh (not a parameter, an earlier binding, or the loop's own
+    /// iteration variable), the loop must not read the collection it grows (a
+    /// traversal, not a build — its readable form is a `while` drain, or no loop
+    /// at all when it starts empty), it must have no `else` arm (a comprehension
+    /// has none), and the body must be the one collection mutation. `fresh` is
+    /// the caller's binding fact.
     fn is_own_build(f: &ruff_python_ast::StmtFor, target: &str, fresh: bool) -> bool {
-        fresh && f.orelse.is_empty() && !Self::expr_mentions(&f.iter, target) && Self::body_is_pipeline(&f.body)
+        fresh
+            && f.orelse.is_empty()
+            && !Self::expr_mentions(&f.iter, target)
+            && !Self::binds_name(&f.target, target)
+            && Self::body_is_pipeline(&f.body)
+            && !Self::body_reads_target(&f.body, target)
+    }
+
+    /// (P6) Does the loop's own target pattern bind `target`? An element handed
+    /// to the body is never a collection the loop builds — `for item in items:
+    /// item["x"] = 1` writes each element, it does not collect anything.
+    fn binds_name(pattern: &Expr, target: &str) -> bool {
+        let mut names: Vec<(String, Creation)> = Vec::new();
+        Self::collect_expr_target_names(pattern, Creation::Filled, &mut names);
+        names.iter().any(|(name, _)| name == target)
+    }
+
+    /// (P7) Does the mutation's OWN part read the collection it grows? The
+    /// receiver (`out` in `out.append(x)`) is the write, not a read; the item,
+    /// the if-guard, and a store's index and value are what a comprehension
+    /// would evaluate, and none of them can see the list being built. A body
+    /// that reads it — a running ordinal
+    /// (`out.append(Row(ordinal=len(out) + 1))`), a prior element, a guard on
+    /// the length — is a scan over growing state, not a per-item map, so no
+    /// comprehension carries it. The Rust port refuses the same shape
+    /// (`RustLoops::pipeline_reads`).
+    fn body_reads_target(stmts: &[Stmt], target: &str) -> bool {
+        let (mutation, guard) = match stmts {
+            [Stmt::If(i)] => match i.body.as_slice() {
+                [stmt] => (stmt, Some(i.test.as_ref())),
+                _ => return false,
+            },
+            [stmt] => (stmt, None),
+            _ => return false,
+        };
+        if guard.is_some_and(|test| Self::expr_mentions(test, target)) {
+            return true;
+        }
+        match mutation {
+            Stmt::Expr(e) => Self::call_args_read(&e.value, target),
+            Stmt::AugAssign(a) => Self::expr_mentions(&a.value, target),
+            Stmt::Assign(a) => match &a.targets[0] {
+                Expr::Subscript(s) => Self::expr_mentions(&s.slice, target) || Self::expr_mentions(&a.value, target),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// Do a mutating receiver call's arguments read `target`? `out.append(x)`
+    /// is the write to `out`; everything it hands the call (`x`) is evaluated
+    /// per item and must not see the collection under construction.
+    fn call_args_read(e: &Expr, target: &str) -> bool {
+        let Expr::Call(c) = e else { return false };
+        if !matches!(c.func.as_ref(), Expr::Attribute(_)) {
+            return false;
+        }
+        c.arguments.args.iter().any(|a| Self::expr_mentions(a, target))
+            || c.arguments
+                .keywords
+                .iter()
+                .any(|k| Self::expr_mentions(&k.value, target))
     }
 
     /// A loop whose body is exactly ONE collection mutation (with at most one

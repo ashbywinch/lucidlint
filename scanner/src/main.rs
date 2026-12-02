@@ -7006,6 +7006,22 @@ mod tests {
     }
 
     #[test]
+    fn python_loop_pipeline_ignores_loops_that_read_the_collection_they_grow() {
+        // issue #159: a body whose item, guard, index or value reads the
+        // target is a scan over growing state — `out.append(Row(ordinal=
+        // len(out) + 1))` has no comprehension. The Rust port already
+        // refuses this shape (`RustLoops::pipeline_reads`); Python must too.
+        let f = scan_src(include_str!(
+            "../../tests/fixtures/rust/loop_pipeline_python_reads_target__01.py"
+        ));
+        let pipes: Vec<&Finding> = f.iter().filter(|x| x.kind == "loop-pipeline").collect();
+        assert_eq!(pipes.len(), 2, "{f:?}");
+        let mut functions: Vec<&str> = pipes.iter().map(|p| p.function.as_str()).collect();
+        functions.sort_unstable();
+        assert_eq!(functions, ["item_reads_other", "plain_build"], "{f:?}");
+    }
+
+    #[test]
     fn loop_dict_build_subscript_store_still_fires() {
         // P5: the pure dict-build shape (eval_context.py:42 —
         // `result[k] = f(v)` in one per-item pass) IS a comprehension in
