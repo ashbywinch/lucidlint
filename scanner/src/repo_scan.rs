@@ -80,6 +80,7 @@ impl<'a> RepoScan<'a> {
         "many-definitions",
         "middle-man",
         "over-abstraction",
+        "partition",
         "scattered-instance",
         "several-definitions",
         "shared-path",
@@ -269,6 +270,10 @@ impl<'a> RepoScan<'a> {
         self.add(
             findings,
             checks::SiblingValueClass::sibling_value_class_findings(&self.per_file(|scan| &scan.sibling_classes)),
+        );
+        self.add(
+            findings,
+            checks::Partition::findings(&self.per_file(|scan| &scan.partition_classes)),
         );
         self.add(findings, self.monkeypatch_findings());
     }

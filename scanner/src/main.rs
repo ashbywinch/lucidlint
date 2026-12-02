@@ -427,6 +427,7 @@ impl Pipeline {
         let classes = OverAbstraction::collect_classes(&body, source);
         let imports = OverAbstraction::collect_imports(&body, source);
         let sibling_classes = checks::SiblingValueClass::collect_sibling_classes(&body, source);
+        let partition_classes = checks::Partition::collect(&body, source);
         FileScan {
             file_name: name.to_string(),
             findings: all,
@@ -458,6 +459,7 @@ impl Pipeline {
             middle_man_classes: state.middle_man_classes,
             middle_man_candidates: state.middle_man_candidates,
             sibling_classes,
+            partition_classes,
         }
     }
 
@@ -538,6 +540,7 @@ impl Pipeline {
             middle_man_classes: Vec::new(),
             middle_man_candidates: Vec::new(),
             sibling_classes: Vec::new(),
+            partition_classes: Vec::new(),
             classes: Vec::new(),
             imports: Vec::new(),
             self_assigns: Vec::new(),
@@ -3748,13 +3751,25 @@ mod tests {
             "../../tests/fixtures/code/sample_partition_field_disjoint_groups_is_found__03231b8a.py"
         ));
         for i in 0..3 {
+            // the first method of each group binds that group's fields: a
+            // field is state (a name bound on self), not a name merely read
+            let bind = if i == 0 {
+                "        self.a = 0\n        self.b = 0\n"
+            } else {
+                ""
+            };
             src.push_str(&format!(
-                "    def group_a_{i}(self):\n        x = self.a + self.b\n        for k in range(x):\n            x += k\n        return x\n"
+                "    def group_a_{i}(self):\n{bind}        x = self.a + self.b\n        for k in range(x):\n            x += k\n        return x\n"
             ));
         }
         for i in 0..3 {
+            let bind = if i == 0 {
+                "        self.c = 0\n        self.d = 0\n"
+            } else {
+                ""
+            };
             src.push_str(&format!(
-                "    def group_b_{i}(self):\n        x = self.c + self.d\n        for k in range(x):\n            x += k\n        return x\n"
+                "    def group_b_{i}(self):\n{bind}        x = self.c + self.d\n        for k in range(x):\n            x += k\n        return x\n"
             ));
         }
         // span >= 150 code lines: a long docstring is a node (end_lineno
@@ -3772,6 +3787,56 @@ mod tests {
         // A7: the missing action is appended — "Split it into N classes."
         assert!(p[0].message.contains("Split it into 2 classes."), "{}", p[0].message);
         assert!(p[0].message.contains("fix: extract-class"), "{}", p[0].message);
+    }
+
+    /// Pad a class past the partition span gate with a long docstring method.
+    fn pad_class(src: &mut String) {
+        src.push_str(include_str!(
+            "../../tests/fixtures/code/sample_partition_field_disjoint_groups_is_found__33c971ab.py"
+        ));
+        for _ in 0..140 {
+            src.push_str("padding line\n        ");
+        }
+        src.push_str("\"\"\"\n        return 1\n");
+    }
+
+    #[test]
+    fn partition_ignores_method_calls_as_fields() {
+        // Issue #154: a call is behaviour, not state. The helpers reach `data`
+        // through load(); the direct readers reach it directly — one group, not
+        // {load, a, b, c} versus {d, e, f}.
+        let mut src = String::from(
+            "class Loader:\n    def load(self):\n        self.data = 1\n        return self.data\n    def a(self):\n        return self.load()\n    def b(self):\n        return self.load()\n    def c(self):\n        return self.load()\n    def d(self):\n        return self.data\n    def e(self):\n        return self.data\n    def f(self):\n        return self.data\n",
+        );
+        pad_class(&mut src);
+        let f = scan_src(&src);
+        assert!(!f.iter().any(|x| x.kind == "partition"), "{f:?}");
+    }
+
+    #[test]
+    fn partition_keeps_the_constructor_as_wiring() {
+        // #154: a constructor binds every field, so treating it as a removable
+        // connector would split any class whose state is built in __init__. The
+        // constructor is the class's wiring, not a bridge between behaviours.
+        let mut src = String::from(
+            "class Selector:\n    def __init__(self):\n        self.a = 1\n        self.b = 2\n    def m1(self):\n        return self.a\n    def m2(self):\n        return self.a\n    def m3(self):\n        return self.a\n    def n1(self):\n        return self.b\n    def n2(self):\n        return self.b\n    def n3(self):\n        return self.b\n",
+        );
+        pad_class(&mut src);
+        let f = scan_src(&src);
+        assert!(!f.iter().any(|x| x.kind == "partition"), "{f:?}");
+    }
+
+    #[test]
+    fn partition_sees_inherited_state_through_the_base() {
+        // Issue #154: People's read half calls the inherited require/get, which
+        // use the base's projection; the write half uses change and calls get
+        // too. Both halves meet at projection — one class, not two.
+        let mut src = String::from(
+            "class Projection:\n    def fetch(self, key):\n        return key\n\nclass Repository:\n    def __init__(self):\n        self.projection = Projection()\n    def get(self, key):\n        return self.projection.fetch(key)\n    def require(self, key):\n        found = self.get(key)\n        if found is None:\n            raise KeyError(key)\n        return found\n\nclass People(Repository):\n    def __init__(self, change):\n        super().__init__()\n        self.change = change\n    def all(self):\n        return self.require(\"all\")\n    def one(self):\n        return self.require(\"one\")\n    def save(self, person):\n        current = self.get(person.id)\n        self.change.append(person)\n        return current\n    def delete(self, person):\n        self.change.remove(person)\n    def promote(self, person):\n        self.change.update(person)\n    def demote(self, person):\n        self.change.update(person)\n",
+        );
+        pad_class(&mut src);
+        let f = scan_src(&src);
+        assert!(!f.iter().any(|x| x.kind == "partition"), "{f:?}");
     }
 
     #[test]

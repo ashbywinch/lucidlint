@@ -581,7 +581,6 @@ impl ScanState<'_> {
         ClosureCluster::findings(self, body, source);
         LatentState::duplicate_field(self, body);
         RecordShape::findings(self, body, source);
-        Partition::findings(self, body, source);
         // review-log rules: shadowing hazards + duplicated work (all per-file)
         duplicate_def_findings(self, body);
         Docstring::findings(self, body);

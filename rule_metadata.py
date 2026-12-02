@@ -424,8 +424,11 @@ CATALOG = RuleCatalog([
          display_name="closures → latent-class", display_group="latent-class"),
     Rule("partition", "fail", "architecture", ("python",),
          "The field-partition variant of latent-class: a class's methods "
-         "partition its fields (each group touches a disjoint subset) — the "
-         "class is really that many independent classes.",
+         "partition its state (each group touches a disjoint subset) — the "
+         "class is really that many independent classes. A field is a name "
+         "bound on self, and a method's state includes what the methods it "
+         "calls (own, or inherited from a direct base) use; a call is not a "
+         "field, and a constructor is the class's wiring, not a connector.",
          display_name="partition → latent-class", display_group="latent-class",
          fix="extract-class"),
     Rule("strewing", "fail", "architecture", ("python", "rust"),
