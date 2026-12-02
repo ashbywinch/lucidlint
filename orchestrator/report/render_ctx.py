@@ -27,7 +27,6 @@ from orchestrator.version import VERSION
 
 
 @dataclass
-# lucidlint: ignore partition the render-context accessors are by-feature read helpers on one record
 class RenderCtx:
     """The shared render context — one object instead of a 9-parameter tail."""
 

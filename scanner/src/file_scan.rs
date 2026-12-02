@@ -120,4 +120,7 @@ pub struct FileScan {
     pub middle_man_candidates: Vec<checks::MiddleManCandidate>,
     /// The file's class shapes for the repo-wide sibling pass (#61).
     pub sibling_classes: Vec<checks::SiblingClass>,
+    /// The file's class shapes for the repo-wide partition pass (#154):
+    /// state, per-method use, and named bases.
+    pub partition_classes: Vec<checks::PartitionClass>,
 }

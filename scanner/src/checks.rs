@@ -98,7 +98,7 @@ pub use naming_units::NamingUnits;
 pub use no_assert_test::no_assert_test_findings;
 pub use noqa::noqa_findings;
 pub use over_abstraction::OverAbstraction;
-pub use partition::Partition;
+pub use partition::{Partition, PartitionClass};
 pub use process_class::process_class_findings;
 pub use record_shape::RecordShape;
 pub use scattered::{Scattered, ScatteredInstance};
