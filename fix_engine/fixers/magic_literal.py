@@ -21,10 +21,6 @@ class MagicLiteral:
         self.request: Any = request
 
     def run(self) -> str | None:
-        source, line = self.request.loaded_source(), self.request.line
-        name = self.request.opts.name
-        # the dispatch gate (_fix_structural) refuses name-required kinds without one
-        assert isinstance(name, str)
         """Replace Magic Literal: `f(10, ...)` -> `f(MAX_RETRIES, ...)` with
         `MAX_RETRIES = 10` inserted as a CLASS ATTRIBUTE of the enclosing
         class (third-pass 4: a module-top constant would be its own
@@ -33,6 +29,10 @@ class MagicLiteral:
         is REFUSED, never parked at module top. The reference is qualified for
         the scope it sits in — self/cls/the class name — because a bare name
         inside a method is a NameError."""
+        source, line = self.request.loaded_source(), self.request.line
+        name = self.request.opts.name
+        # the dispatch gate (_fix_structural) refuses name-required kinds without one
+        assert isinstance(name, str)
         module = cst.parse_module(source)
         wrapper = cst.MetadataWrapper(module)
 

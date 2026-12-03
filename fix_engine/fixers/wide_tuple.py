@@ -18,12 +18,12 @@ from fix_engine.rewrite import Rewrite
 
 
 class WideTuple:
+    """The wide-tuple fix for one request: the annotation and its build sites
+    become a named record class."""
+
     # a tuple needs this many positions before a record names anything: a pair
     # reads fine positionally
     _MIN_RECORD_ARITY = 3
-
-    """The wide-tuple fix for one request: the annotation and its build sites
-    become a named record class."""
 
     class _Site(NamedTuple):
         """One fixed-arity tuple annotation on the anchor line: where it lives,

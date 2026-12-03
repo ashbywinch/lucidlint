@@ -712,6 +712,16 @@ CATALOG = RuleCatalog([
          "A docstring whose content words all appear in the body's own tokens "
          "— it restates the code; name the concept instead.",
          fix="restating-docstring"),
+    Rule("displaced-docstring", "warn", "style", ("python",),
+         "A module, class or function whose body opens with something other "
+         "than a string while a bare string sits below the first statement — "
+         "Python only reads a docstring from the first statement, so the words "
+         "are discarded and `__doc__` is None while the source still reads as "
+         "documented. If the string states the owner's contract, move it to "
+         "the first line; if it documents the member above it, add the owner's "
+         "own docstring above that member. A string after `self.<field> = ...` "
+         "documents that field (the attribute-docstring form), so it is not a "
+         "displaced docstring."),
     Rule("duplicate-block", "warn", "style", ("python", "rust"),
          "An identical statement block (≥3 statements) appearing twice in one "
          "function — duplicated work. Byte-identical copies: delete one. The "

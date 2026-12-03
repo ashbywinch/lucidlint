@@ -22,12 +22,12 @@ class Renaming:
         self.request: Any = request
 
     def run(self) -> str | None:
+        """Rename (vague-name): the class at `line` plus every same-file Name
+        reference. Cross-file call sites need FullRepoManager — same-file v1."""
         source, line = self.request.loaded_source(), self.request.line
         name = self.request.opts.name
         # the dispatch gate (_fix_structural) refuses name-required kinds without one
         assert isinstance(name, str)
-        """Rename (vague-name): the class at `line` plus every same-file Name
-        reference. Cross-file call sites need FullRepoManager — same-file v1."""
         module = cst.parse_module(source)
         wrapper = cst.MetadataWrapper(module)
         old: str | None = None

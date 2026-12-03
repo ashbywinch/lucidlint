@@ -2822,6 +2822,35 @@ mod tests {
         assert!(!f.iter().any(|x| x.kind == "restating-docstring"), "{f:?}");
     }
 
+    #[test]
+    fn displaced_docstring_is_found() {
+        // a member added above the class docstring turns it into a bare string
+        // expression: the source still reads as documented, but __doc__ is None
+        let f = scan_src(include_str!(
+            "../../tests/fixtures/rust/displaced_docstring_is_found__01.py"
+        ));
+        let found: Vec<&Finding> = f.iter().filter(|x| x.kind == "displaced-docstring").collect();
+        assert_eq!(found.len(), 2, "{f:?}");
+        assert_eq!(
+            found.iter().map(|x| x.function.as_str()).collect::<Vec<_>>(),
+            vec!["Item", "store"]
+        );
+        assert_eq!(found[0].line, 8);
+        assert_eq!(found[1].line, 13);
+        assert!(found.iter().all(|x| x.severity == "warn"));
+    }
+
+    #[test]
+    fn attribute_docstring_and_real_docstring_pass() {
+        // the position is also Sphinx's attribute-docstring form, and a body
+        // that already opens with a string has not displaced anything; an
+        // __init__ string after `self.result = ...` documents that field
+        let f = scan_src(include_str!(
+            "../../tests/fixtures/rust/attribute_docstring_and_real_docstring_pass__01.py"
+        ));
+        assert!(!f.iter().any(|x| x.kind == "displaced-docstring"), "{f:?}");
+    }
+
     // ------------------------------------------------------------- duplicate-block
     #[test]
     fn duplicate_block_directive_only_for_exact_duplicates() {

@@ -16,22 +16,22 @@ from fix_engine.module_outline import ModuleOutline
 
 
 class ParameterObjects:
+    """The parameter object fix for one request."""
+
     # the scanner's long-param-list bar: MORE than this many parameters
     _PARAM_LIMIT = 5
-
-    """The parameter object fix for one request."""
 
     def __init__(self, request: Any) -> None:
         self.request: Any = request
 
     def run(self) -> str | None:
+        """Introduce Parameter Object: bundle the function's params into a
+        dataclass named `name`, change the signature to `options: name`, rewrite
+        the body references and same-file call sites."""
         source, line = self.request.loaded_source(), self.request.line
         name = self.request.opts.name
         # the dispatch gate (_fix_structural) refuses name-required kinds without one
         assert isinstance(name, str)
-        """Introduce Parameter Object: bundle the function's params into a
-        dataclass named `name`, change the signature to `options: name`, rewrite
-        the body references and same-file call sites."""
         module = cst.parse_module(source)
         wrapper = cst.MetadataWrapper(module)
         target = ParameterObjects._find_fn_at(wrapper, line)

@@ -35,17 +35,17 @@ from orchestrator.sources.source_walk import SourceWalk, gitignored_docs
 
 
 class RustScan:
-    # the scan core's contract version the orchestrator can read (schema 4)
-    _CONTRACT_SCHEMA = 4
-    # how many unmappable file names one diagnostic shows before counting the rest
-    _UNMAPPED_SHOWN = 5
-
     """The Rust scan core — the required finding engine.
 
     One binary invocation per repo per run (or per file in --file / LSP mode);
     the versioned JSON findings ARE the action model (kind/severity owned by
     the core); this driver converts them to Actions verbatim and fills the
     orchestrator's fields (churn, priority, provenance)."""
+
+    # the scan core's contract version the orchestrator can read (schema 4)
+    _CONTRACT_SCHEMA = 4
+    # how many unmappable file names one diagnostic shows before counting the rest
+    _UNMAPPED_SHOWN = 5
 
     # the test-only families: a test file is excluded from the health scan,
     # but the rules that live in tests are scanned for alone
