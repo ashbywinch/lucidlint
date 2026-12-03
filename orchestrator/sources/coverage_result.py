@@ -11,10 +11,10 @@ from dataclasses import dataclass
 
 @dataclass
 class CoverageResult:
+    """Covered line sets and the source they came from."""
+
     # coverage.py packs eight line bits per byte
     _BITS_PER_BYTE = 8
-
-    """Covered line sets and the source they came from."""
 
     lines: dict[str, set[int]] | None
     source: str

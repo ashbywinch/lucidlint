@@ -29,8 +29,6 @@ class ModuleExtraction:
         self.request: Any = request
 
     def proposal(self) -> ModuleExtraction._ModuleProposal | None:
-        source = self.request.loaded_source()
-        opts = self.request.opts
         """(new origin source, new module source) for the extract-module split, or
         None when the split is not safe. Pure — no writes; the apply path writes
         both files. The moved defs are the --params names; the module is --name
@@ -38,6 +36,8 @@ class ModuleExtraction:
         non-moved origin def (a from-origin import in the new module would create
         the very cycle the review log §3.4 fixed) or a decorated def (registration
         semantics)."""
+        source = self.request.loaded_source()
+        opts = self.request.opts
         if not opts.name or not opts.params:
             return None
         module = cst.parse_module(source)

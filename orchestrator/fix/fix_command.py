@@ -108,14 +108,14 @@ class _FixTarget(NamedTuple):
 
 
 class FixCommand:
+    """The `lucidlint fix` command: R27 line resolution, the engine checks,
+    the preview surface, and the apply path — one command's behavior, not a
+    slice of main()."""
+
     # how much of a preview a reader gets: the extracted body's first lines,
     # and the whole diff's line budget before it is elided
     _EXTRACTED_PREVIEW_LINES = 10
     _DIFF_PREVIEW_LINES = 40
-
-    """The `lucidlint fix` command: R27 line resolution, the engine checks,
-    the preview surface, and the apply path — one command's behavior, not a
-    slice of main()."""
 
     @staticmethod
     def trim_preview_diff(diff, name, new_source):

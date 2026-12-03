@@ -52,7 +52,6 @@ class RuleTable:
         self.request: Any = request
 
     def fix_rule_table(self) -> str | None:
-        source, line = self.request.loaded_source(), self.request.line
         """A rule battery (`if cond: violations.append(...)` repeated) is a
         LATENT DATA STRUCTURE — a table of (condition, violation) pairs. Hoist
         it: each check becomes a tuple `(lambda: <cond>, <violation>)`, the
@@ -60,6 +59,7 @@ class RuleTable:
         capture the enclosing scope (shared preamble locals need no plumbing)
         and need NO names — the naming problem dissolves. v1: each check is a
         single `acc.append(<value>)` with no else."""
+        source, line = self.request.loaded_source(), self.request.line
         module = cst.parse_module(source)
         wrapper = cst.MetadataWrapper(module)
         outline = ModuleOutline(wrapper)
