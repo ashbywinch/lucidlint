@@ -15,11 +15,11 @@ from fix_engine.module_outline import ModuleOutline
 
 
 class FeatureEnvy:
+    """The feature envy fix for one request."""
+
     # a move is only worth it when the method reads the envied object's fields
     # this many times — below that, the call is a passing reference
     _MIN_ENVIED_READS = 4
-
-    """The feature envy fix for one request."""
 
     def __init__(self, request: Any) -> None:
         self.request: Any = request

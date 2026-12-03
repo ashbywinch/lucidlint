@@ -78,14 +78,14 @@ class MechanicalFixes:
         self.request: Any = request
 
     def run(self) -> str | None:
+        """The mechanical transforms — a changed source, or None when the callee
+        is unresolvable (the retry protocol supplies params)."""
         kind, source, line, opts = (
             self.request.kind,
             self.request.loaded_source(),
             self.request.line,
             self.request.opts,
         )
-        """The mechanical transforms — a changed source, or None when the callee
-        is unresolvable (the retry protocol supplies params)."""
         if kind in ("noop-statement", "unreachable"):
             return cst.MetadataWrapper(cst.parse_module(source)).visit(MechanicalFixes._DeleteStatement(line)).code
         if kind == "stale-suppression":
@@ -145,11 +145,11 @@ class MechanicalFixes:
         return out if xform.applied else None
 
     def fix_duplicate_def(self) -> str | None:
-        source, line = self.request.loaded_source(), self.request.line
         """Delete the shadowing (second) module-scope binding when nothing
         references it — proven by a repo-wide reference count (the binding
         names are not references). A referenced shadow, or a name bound only
         once, is renamed by the agent, never auto-deleted."""
+        source, line = self.request.loaded_source(), self.request.line
         module = cst.parse_module(source)
         wrapper = cst.MetadataWrapper(module)
         probe = MechanicalFixes._FindModuleDef(line)
@@ -177,10 +177,10 @@ class MechanicalFixes:
         return cst.MetadataWrapper(cst.parse_module(source)).visit(MechanicalFixes._StripDocstring(line)).code
 
     def fix_duplicate_block(self) -> str | None:
-        source, line = self.request.loaded_source(), self.request.line
         """Delete the second copy of a repeated 3-statement block. Refuses when
         the removal would empty a block (an emptied body needs `pass` — the
         agent's call)."""
+        source, line = self.request.loaded_source(), self.request.line
         wrapper = cst.MetadataWrapper(cst.parse_module(source))
 
         class _FindFn(cst.CSTVisitor):
@@ -246,10 +246,10 @@ class MechanicalFixes:
         }
 
     def _repo_params(self, callee: str) -> list[str] | None:
-        repo, rel = self.request.repo, self.request.rel
         """Resolve the callee's params repo-wide — the call's file first, then
         every other .py under the repo (a module-level def or a class __init__).
         First match in sorted order wins; ambiguity is documented, not fatal."""
+        repo, rel = self.request.repo, self.request.rel
         candidates = sorted(
             p
             for p in repo.rglob("*.py")

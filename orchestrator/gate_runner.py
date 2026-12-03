@@ -36,16 +36,16 @@ from orchestrator.sources.git_head import GitHead
 # the domain's
 # lucidlint: ignore process-class _GateRunner is the CLI's one pipeline object — its state is real and the name is
 class GateRunner:
+    """The repo-scan gate flow. The pipeline state (history, coverage,
+    actions, baselines) lives on the runner instead of threading through
+    main() as parameters — the shape the assembly-class rule flags as a
+    class in waiting."""
+
     # a churn window is measured in days; git's clock is seconds
     _SECONDS_PER_DAY = 86400
     # the priority column spreads raw risk over a 1-99 band so the list reads apart
     _PERCENTILE_LOW = 1
     _PERCENTILE_HIGH = 99
-
-    """The repo-scan gate flow. The pipeline state (history, coverage,
-    actions, baselines) lives on the runner instead of threading through
-    main() as parameters — the shape the assembly-class rule flags as a
-    class in waiting."""
 
     def __init__(self, repo: Path, args: argparse.Namespace, host: Host, services: Services):
         self.repo: Path = repo

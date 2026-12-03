@@ -136,13 +136,13 @@ class DispatchRegistry:
         self.request: Any = request
 
     def fix_dispatch_registry(self) -> str | None:
-        source, line = self.request.loaded_source(), self.request.line
         """A dispatch chain (`if sel == "a": return f()  if sel == "b": ...`)
         is a handler REGISTRY in disguise — each arm is already a named handler.
         Rewrite it to a dict of selector -> handler functions and a one-line
         dispatch, extracting every arm's body as a private function named from
         its literal. The handler signature is the UNION of the arms' free
         variables (minus the selector) so the dispatch call is uniform."""
+        source, line = self.request.loaded_source(), self.request.line
         module = cst.parse_module(source)
         wrapper = cst.MetadataWrapper(module)
         outline = ModuleOutline(wrapper)

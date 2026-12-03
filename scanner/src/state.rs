@@ -584,6 +584,7 @@ impl ScanState<'_> {
         // review-log rules: shadowing hazards + duplicated work (all per-file)
         duplicate_def_findings(self, body);
         Docstring::findings(self, body);
+        Docstring::displaced(self, body);
         duplicate_block_findings(self, body);
         // advisory refactorings (warn): detection-only, the fix names the Fowler
         // refactoring for the agent (or a future fix)
