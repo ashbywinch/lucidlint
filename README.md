@@ -177,8 +177,12 @@ python3 lucidlint.py --repo . --baseline lucidlint.json || exit 1
   run: python3 lucidlint.py --repo . --baseline lucidlint.json
 ```
 
-`--json` emits the full action model (kind, severity, file, line,
-function, message, metric, churn, priority) for other tooling.
+`--json` emits the full action model (kind, signal, severity, file, line,
+function, message, metric, churn, priority) for other tooling. `signal` is
+the rule's stable identity — the name suppressions, config ignores and
+baselines use — while `kind` is only the display bucket. Filter per rule on
+`signal`; grouping by `kind` collapses every rule without a named bucket into
+`standard` and can report a failing family as zero findings.
 
 ### First run and a baseline
 ```bash

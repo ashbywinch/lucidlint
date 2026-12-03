@@ -17,7 +17,9 @@ How the product in `docs/PRD.md` is built. Requirements by name: R1–R20
 
 ## Object model (the naming authority — classes are these nouns)
 
-- **`Action`** — one finding: kind, severity (fail/warn/ack), file, line,
+- **`Action`** — one finding: kind (the display bucket), signal (the raw
+  rule identity — what suppressions, config ignores and baselines match on),
+  severity (fail/warn/ack), file, line,
   function, message, metric, churn, last_modified, tested, note, raw,
   priority, kinds (merged), callers. The wire format is produced at
   the render boundary (`asdict`), never claimed as a type. Severity: "fail"
