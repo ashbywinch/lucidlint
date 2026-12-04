@@ -3772,6 +3772,59 @@ mod tests {
         assert_eq!(r.len(), 1, "{f:?}");
     }
 
+    #[test]
+    fn record_from_dict_argument_is_the_record_wire() {
+        // a literal that is the direct argument of an ingestion call is that
+        // record's own wire: the class names the shape (declared here or
+        // imported) and the call site names the ingestion, so "make a class"
+        // has no advice left to give.
+        let f = scan_src(include_str!(
+            "../../tests/fixtures/rust/record_from_dict_argument_wire_passes__01.py"
+        ));
+        assert!(!f.iter().any(|x| x.kind == "record-shape"), "{f:?}");
+    }
+
+    #[test]
+    fn record_from_dict_argument_owns_the_whole_wire() {
+        // the ingestion owns its wire, declared key or not: a key the record
+        // does not declare is a wire mismatch (the parse rejects it), not an
+        // unnamed shape the record-shape message can act on.
+        let f = scan_src(include_str!(
+            "../../tests/fixtures/rust/record_from_dict_argument_uncovered_key_still_passes__01.py"
+        ));
+        assert!(!f.iter().any(|x| x.kind == "record-shape"), "{f:?}");
+    }
+
+    #[test]
+    fn record_from_dict_argument_must_be_direct_and_on_a_bound_type() {
+        // a literal bound to a name before the call is passed around (still a
+        // record), and `.from_dict` on a name the module does not bind names
+        // no record the reader could type against.
+        let f = scan_src(include_str!(
+            "../../tests/fixtures/rust/record_from_dict_argument_indirect_or_unknown_class_fires__01.py"
+        ));
+        let r: Vec<&Finding> = f.iter().filter(|x| x.kind == "record-shape").collect();
+        assert_eq!(r.len(), 2, "{f:?}");
+        assert_eq!(r[0].line, 16);
+        assert_eq!(r[1].line, 21);
+    }
+
+    #[test]
+    fn record_from_dict_argument_still_scans_its_values() {
+        // the exemption covers the wire dict only: a nested literal inside a
+        // field's value is a separate record and keeps its finding.
+        let f = scan_src(include_str!(
+            "../../tests/fixtures/rust/record_from_dict_argument_nested_literal_still_fires__01.py"
+        ));
+        let r: Vec<&Finding> = f.iter().filter(|x| x.kind == "record-shape").collect();
+        assert_eq!(r.len(), 1, "{f:?}");
+        assert!(
+            r[0].message.contains("This dict has constant keys (city, postcode)"),
+            "{}",
+            r[0].message
+        );
+    }
+
     // ------------------------------------------- partition + test families
     #[test]
     fn partition_field_disjoint_groups_is_found() {
