@@ -18,8 +18,13 @@ use crate::skeleton::SkeletonFn;
 /// treats a name reached only from tests differently from one nothing reaches,
 /// and only a production reference keeps a definition alive.
 struct References {
-    /// Read from non-test code.
+    /// Read from non-test code, plus every decorated def's own name — the
+    /// `unused` rule's liveness set: a decorator registers the function, so
+    /// the definition is not dead.
     production: HashSet<String>,
+    /// Read from non-test code with no decorator exemption — what a call site
+    /// actually is (#174: a framework entry point has none of its own).
+    referenced: HashSet<String>,
     /// Read only from test files.
     tests: HashSet<String>,
     /// Production string literals: a name in a string is a CLI dispatch, a
@@ -77,6 +82,7 @@ impl<'a> RepoScan<'a> {
         "duplicate-expression",
         "duplicate-module",
         "forwarding-chain",
+        "long-param-list",
         "many-definitions",
         "middle-man",
         "over-abstraction",
@@ -130,11 +136,14 @@ impl<'a> RepoScan<'a> {
                 .flat_map(|(scan, _)| scan.refs.iter().cloned())
                 .collect()
         };
+        let referenced = read_in(&|rel| !Paths::is_test_path(rel));
         let references = References {
-            production: read_in(&|rel| !Paths::is_test_path(rel))
-                .into_iter()
+            production: referenced
+                .iter()
+                .cloned()
                 .chain(scans.iter().flat_map(|scan| scan.decorated.iter().cloned()))
                 .collect(),
+            referenced,
             tests: read_in(&Paths::is_test_path),
             strings: scans
                 .iter()
@@ -233,6 +242,14 @@ impl<'a> RepoScan<'a> {
         self.add(
             findings,
             checks::Unused::unused_setter_findings(&self.setters, &self.references.production, &self.references.tests),
+        );
+        self.add(
+            findings,
+            checks::LongParamList::framework_findings(
+                &self.per_file(|scan| &scan.framework_signatures),
+                &self.references.referenced,
+                &self.references.strings,
+            ),
         );
         self.add(
             findings,

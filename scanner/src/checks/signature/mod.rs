@@ -13,5 +13,5 @@ mod stub_body;
 pub use boolean_arg::BooleanArg;
 pub use detached_method::DetachedMethod;
 pub use except::Except;
-pub use long_param_list::LongParamList;
+pub use long_param_list::{FrameworkSignature, LongParamList};
 pub use positional_literals::PositionalLiterals;
