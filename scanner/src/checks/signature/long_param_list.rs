@@ -59,20 +59,18 @@ impl LongParamList {
             .push(FrameworkSignature { name, line, params: n });
     }
 
-    /// The repo-wide arm: a decorated signature no production code references
-    /// is a framework entry point — the registrar binds each parameter by name
-    /// (a Typer command's `--help` IS the signature), so there is no call site
-    /// to shorten. A decorated function the repo calls (`@lru_cache`d
-    /// builders, `@classmethod`s) keeps the finding. A production string that
-    /// contains the name counts as a reference (`unused`'s rule for the same
-    /// pool), so a name reached by dispatch is never called a framework entry
-    /// point by absence alone.
+    /// The repo-wide arm: a decorated signature no production code names is a
+    /// framework entry point — the registrar binds each parameter by name (a
+    /// Typer command's `--help` IS the signature), so there is no call site to
+    /// shorten. A decorated function the repo names (`@lru_cache`d builders,
+    /// `@classmethod`s) keeps the finding. A string literal is not a call site
+    /// (`unused` reads that pool to keep dead code alive; here the question is
+    /// whether a call site exists), so only a reference counts.
     pub fn framework_findings(
         signatures: &[(String, Vec<FrameworkSignature>)],
         referenced: &HashSet<String>,
-        strings: &[String],
     ) -> Vec<Finding> {
-        let has_call_site = |name: &str| referenced.contains(name) || strings.iter().any(|s| s.contains(name));
+        let has_call_site = |name: &str| referenced.contains(name);
         signatures
             .iter()
             .flat_map(|(rel, family)| {

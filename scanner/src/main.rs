@@ -6750,19 +6750,6 @@ mod tests {
             "{:?}",
             loose
         );
-        // a production string naming the function is a reference too (the
-        // `unused` rule's reading of the same pool): a dynamic dispatch is
-        // not exempted by absence, so the finding stands.
-        let dispatched = scan_src(include_str!(
-            "../../tests/fixtures/rust/long_param_list_skips_framework_entry_point__04.py"
-        ));
-        assert!(
-            dispatched
-                .iter()
-                .any(|x| x.kind == "long-param-list" && x.function == "build"),
-            "{:?}",
-            dispatched
-        );
         // the caller may live in another file and call through an attribute
         // (`Layout.single(...)`): the reference is the repo's, not the
         // module's, and an attribute name is a call site (review: the album's

@@ -248,7 +248,6 @@ impl<'a> RepoScan<'a> {
             checks::LongParamList::framework_findings(
                 &self.per_file(|scan| &scan.framework_signatures),
                 &self.references.production_referenced,
-                &self.references.strings,
             ),
         );
         self.add(
