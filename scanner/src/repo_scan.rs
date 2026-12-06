@@ -24,7 +24,7 @@ struct References {
     production: HashSet<String>,
     /// Read from non-test code with no decorator exemption — what a call site
     /// actually is (#174: a framework entry point has none of its own).
-    referenced: HashSet<String>,
+    production_referenced: HashSet<String>,
     /// Read only from test files.
     tests: HashSet<String>,
     /// Production string literals: a name in a string is a CLI dispatch, a
@@ -136,14 +136,14 @@ impl<'a> RepoScan<'a> {
                 .flat_map(|(scan, _)| scan.refs.iter().cloned())
                 .collect()
         };
-        let referenced = read_in(&|rel| !Paths::is_test_path(rel));
+        let production_referenced = read_in(&|rel| !Paths::is_test_path(rel));
         let references = References {
-            production: referenced
+            production: production_referenced
                 .iter()
                 .cloned()
                 .chain(scans.iter().flat_map(|scan| scan.decorated.iter().cloned()))
                 .collect(),
-            referenced,
+            production_referenced,
             tests: read_in(&Paths::is_test_path),
             strings: scans
                 .iter()
@@ -247,7 +247,7 @@ impl<'a> RepoScan<'a> {
             findings,
             checks::LongParamList::framework_findings(
                 &self.per_file(|scan| &scan.framework_signatures),
-                &self.references.referenced,
+                &self.references.production_referenced,
                 &self.references.strings,
             ),
         );

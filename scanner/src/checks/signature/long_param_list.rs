@@ -63,15 +63,16 @@ impl LongParamList {
     /// is a framework entry point — the registrar binds each parameter by name
     /// (a Typer command's `--help` IS the signature), so there is no call site
     /// to shorten. A decorated function the repo calls (`@lru_cache`d
-    /// builders, `@classmethod`s) keeps the finding. `strings` counts as a
-    /// reference, so a name reached by dispatch is never called a framework
-    /// entry point by absence alone.
+    /// builders, `@classmethod`s) keeps the finding. A production string that
+    /// contains the name counts as a reference (`unused`'s rule for the same
+    /// pool), so a name reached by dispatch is never called a framework entry
+    /// point by absence alone.
     pub fn framework_findings(
         signatures: &[(String, Vec<FrameworkSignature>)],
         referenced: &HashSet<String>,
         strings: &[String],
     ) -> Vec<Finding> {
-        let has_call_site = |name: &str| referenced.contains(name) || strings.iter().any(|s| s == name);
+        let has_call_site = |name: &str| referenced.contains(name) || strings.iter().any(|s| s.contains(name));
         signatures
             .iter()
             .flat_map(|(rel, family)| {
