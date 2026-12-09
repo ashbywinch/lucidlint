@@ -857,8 +857,46 @@ impl RecordShape {
             bindings: Self::module_type_bindings(body),
         };
         rule.judge_signatures(state, body, source);
+        rule.judge_module_bindings(state, body, source);
         let hits = Self::record_literals(body, source, &rule.bindings);
         Self::emit_record_literals(state, hits, &rule.export_edges);
+    }
+
+    /// The module-binding arm (#176): a module-level annotated constant whose
+    /// annotation is a fixed-size tuple leaves its positions unnamed exactly
+    /// as a parameter of that type does — a reader of the constant has no
+    /// field names, and a position swap is silent. Only a bare fixed tuple
+    /// qualifies: a variadic tuple is a sequence, a bare `tuple` names no
+    /// arity, an annotation with no value binds no record, and a union may
+    /// bind no tuple at all.
+    fn judge_module_bindings(&self, state: &mut ScanState, body: &[Stmt], source: &str) {
+        for s in body {
+            let Stmt::AnnAssign(a) = s else { continue };
+            if a.value.is_none() {
+                continue;
+            }
+            let Expr::Name(name) = a.target.as_ref() else { continue };
+            let annotation = Self::resolve_alias(&a.annotation, &self.bindings);
+            if !matches!(annotation, Expr::Subscript(_))
+                || Self::signature_record_shape(annotation, &self.bindings) != SignatureRecordShape::FixedTuple
+            {
+                continue;
+            }
+            state.findings.push(Finding {
+                logical_start: None,
+                seam_members: Vec::new(),
+                col: 0,
+                file: state.file.to_string(),
+                line: Source::stmt_line(source, s),
+                function: String::new(),
+                kind: "record-shape".into(),
+                severity: "fail".into(),
+                message: format!(
+                    "{name} is a fixed-size tuple; its positions are an unnamed record, so a reader of {name} has no field names and a position swap is silent. Type {name} with a class whose fields name the positions; create that class if none exists.",
+                    name = name.id.as_str()
+                ),
+            });
+        }
     }
 
     /// The signature arm: walk the module skeleton in BFS order, asking the
