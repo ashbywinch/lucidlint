@@ -3462,6 +3462,33 @@ mod tests {
     }
 
     #[test]
+    fn record_module_tuple_constant_is_a_finding() {
+        // Issue #176: a module-level annotated fixed pair leaves its positions
+        // unnamed exactly as a parameter of that type does. Variadic tuples,
+        // bare `tuple`, an annotation with no value, and a union that may bind
+        // None stay out; the signature arm keeps firing for the same shape.
+        let f = scan_src(include_str!(
+            "../../tests/fixtures/rust/record_module_tuple_constant_is_a_finding__01.py"
+        ));
+        let r: Vec<&Finding> = f.iter().filter(|x| x.kind == "record-shape").collect();
+        assert_eq!(r.len(), 3, "{f:?}");
+        let module = r.iter().find(|x| x.line == 3).expect("module-binding arm");
+        assert!(
+            module
+                .message
+                .contains("PAIR is a fixed-size tuple; its positions are an unnamed record"),
+            "{}",
+            module.message
+        );
+        assert!(module.function.is_empty(), "{module:?}");
+        assert!(
+            r.iter()
+                .any(|x| x.function == "takes_pair" && x.message.contains("pair is a fixed-size tuple")),
+            "{f:?}"
+        );
+    }
+
+    #[test]
     fn record_fixed_tuple_message_names_the_tuple() {
         // Issue #57: a fixed tuple is a record, but the message must say so
         // instead of claiming the annotation is a dict. Both arms — parameter
