@@ -123,4 +123,7 @@ pub struct FileScan {
     /// The file's class shapes for the repo-wide partition pass (#154):
     /// state, per-method use, and named bases.
     pub partition_classes: Vec<checks::PartitionClass>,
+    /// Decorated signatures over the long-param bar — the framework-entry-
+    /// point judgment needs every file's call sites (#174).
+    pub framework_signatures: Vec<checks::FrameworkSignature>,
 }

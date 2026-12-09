@@ -106,7 +106,7 @@ pub(crate) use shared_construction::ConstructionOccurrence;
 pub(crate) use shared_path::PathExpression;
 pub use sibling::SiblingValueClass;
 pub use sibling_class::SiblingClass;
-pub use signature::{BooleanArg, DetachedMethod, Except, LongParamList, PositionalLiterals};
+pub use signature::{BooleanArg, DetachedMethod, Except, FrameworkSignature, LongParamList, PositionalLiterals};
 pub use skipif::skipif_findings;
 pub use special_case::SpecialCase;
 pub use static_husk::StaticHusk;

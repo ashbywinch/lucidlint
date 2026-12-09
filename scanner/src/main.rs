@@ -166,6 +166,9 @@ struct ScanState<'a> {
     /// `global-state` constant message offers one class for the set when
     /// there are several.
     module_constants: Vec<String>,
+    /// Decorated signatures over the long-param bar — the repo-wide pass
+    /// decides which ones are framework entry points (#174).
+    framework_signatures: Vec<checks::FrameworkSignature>,
 }
 
 // The last line start per `line_of`/`col_of` source — a thread-local cache
@@ -460,6 +463,7 @@ impl Pipeline {
             middle_man_candidates: state.middle_man_candidates,
             sibling_classes,
             partition_classes,
+            framework_signatures: state.framework_signatures,
         }
     }
 
@@ -541,6 +545,7 @@ impl Pipeline {
             middle_man_candidates: Vec::new(),
             sibling_classes: Vec::new(),
             partition_classes: Vec::new(),
+            framework_signatures: Vec::new(),
             classes: Vec::new(),
             imports: Vec::new(),
             self_assigns: Vec::new(),
@@ -6737,6 +6742,62 @@ mod tests {
             "../../tests/fixtures/rust/long_param_list_skips_trivial_framework_stub__02.py"
         ));
         assert!(ok.iter().any(|x| x.kind == "long-param-list"), "{:?}", ok);
+    }
+
+    #[test]
+    fn long_param_list_skips_framework_entry_point() {
+        // Typer/Click build both the call and the --help surface from the
+        // signature: each parameter is a named option, so there is no call
+        // site to shorten and no parameter object to introduce (#174).
+        let entry = scan_src(include_str!(
+            "../../tests/fixtures/rust/long_param_list_skips_framework_entry_point__01.py"
+        ));
+        assert!(!entry.iter().any(|x| x.kind == "long-param-list"), "{:?}", entry);
+        // inverse: the same decoration over a function production code calls
+        // — the call site is real, so the finding stands.
+        let called = scan_src(include_str!(
+            "../../tests/fixtures/rust/long_param_list_skips_framework_entry_point__02.py"
+        ));
+        assert!(
+            called
+                .iter()
+                .any(|x| x.kind == "long-param-list" && x.function == "build"),
+            "{:?}",
+            called
+        );
+        // control: no decorator, no framework — the absence of callers is not
+        // the exemption (that is `unused`'s finding, not this rule's).
+        let loose = scan_src(include_str!(
+            "../../tests/fixtures/rust/long_param_list_skips_framework_entry_point__03.py"
+        ));
+        assert!(
+            loose
+                .iter()
+                .any(|x| x.kind == "long-param-list" && x.function == "assemble"),
+            "{:?}",
+            loose
+        );
+        // the caller may live in another file and call through an attribute
+        // (`Layout.single(...)`): the reference is the repo's, not the
+        // module's, and an attribute name is a call site (review: the album's
+        // `@classmethod single`/`multi`).
+        let split = scan_corpus(&[
+            (
+                "cli.py",
+                "class Layout:\n    @classmethod\n    def single(cls, a, b, c, d, e, g):\n        return a or g\n",
+            ),
+            (
+                "main.py",
+                "from cli import Layout\n\n\ndef build():\n    return Layout.single(1, 2, 3, 4, 5, 6)\n",
+            ),
+        ]);
+        assert!(
+            split
+                .iter()
+                .any(|x| x.kind == "long-param-list" && x.function == "single"),
+            "{:?}",
+            split
+        );
     }
 
     #[test]
