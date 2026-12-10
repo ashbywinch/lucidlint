@@ -83,7 +83,7 @@ impl<'a> SourceOrderVisitor<'a> for ScanState<'a> {
                 self.unreachable_check(&f.body);
                 shadow_findings(self, stmt);
                 let source = self.source;
-                LongParamList::findings(self, f, source);
+                LongParamList::collect(self, f, source);
                 // signature exprs feed the reference scan (ast.walk covers
                 // decorators, parameter annotations/defaults, and returns)
                 for d in &f.decorator_list {

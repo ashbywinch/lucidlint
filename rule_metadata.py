@@ -386,7 +386,14 @@ CATALOG = RuleCatalog([
          fix="extract-method"),
     Rule("long-param-list", "fail", "architecture", ("python", "rust"),
          "A function with > 5 parameters (receiver/`self` excluded) — introduce "
-         "a parameter object.",
+         "a parameter object. A decorated function that no production code "
+         "references is a framework entry point: the registrar builds the call "
+         "and binds each parameter by name (a Typer command's `--help` IS the "
+         "signature), so there is no call site to shorten and no parameter "
+         "object to introduce. A decorated function the repo calls (an "
+         "`@lru_cache`d builder, a `@classmethod`) keeps the finding. Python "
+         "resolves the decorated case repo-wide; the undecorated signature and "
+         "the Rust arm are judged from the signature alone.",
          fix="long-param-list"),
     Rule("large-function", "fail", "architecture", ("python", "rust"),
          "Function spans ≥ 120 lines — the steps it performs are not named, so "
