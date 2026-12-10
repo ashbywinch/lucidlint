@@ -57,6 +57,7 @@ pyrefly both exclude it (the fixtures are intentionally broken input).
 | Duplicate near-rule and repeated-literal decisions (measurements) | `docs/plans/plan-duplicate-and-literal-decisions.md` |
 | Usefulness round 0.7.0 (houses + album: signals, fixes, deferred) | `docs/plans/plan-usefulness-round-0-7-0.md` |
 | Test-quality rules (#125 source assertions, #123 code in literals, #124 parity corpus) | `docs/plans/plan-test-quality-rules.md` |
+| Issue #163: the wire a record's `from_dict` receives (literal-arm narrowing) | `docs/plans/plan-issue-163-from-dict-wire.md` |
 | Coding standards (canonical + language conventions) | `docs/coding-standards.md` |
 | Testing standards | `docs/testing-standards.md` |
 | UX standards | `docs/ux-standards.md` |

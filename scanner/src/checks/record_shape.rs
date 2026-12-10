@@ -9,13 +9,13 @@
 
 use std::collections::HashSet;
 
-use ruff_python_ast::{AnyNodeRef, Expr, Operator, Stmt, StmtClassDef, StmtFunctionDef, UnaryOp};
+use ruff_python_ast::{AnyNodeRef, Expr, ExprCall, Operator, Stmt, StmtClassDef, StmtFunctionDef, UnaryOp};
 use ruff_text_size::Ranged;
 
 use crate::{finding::Finding, source::Source, ScanState};
 
 use super::class_facts::{class_attr_names, class_field_names};
-use super::expr_walk::{push_stmt_children, stmt_exprs};
+use super::expr_walk::{base_name_of, push_stmt_children, stmt_exprs};
 use super::skel_children;
 use super::Q;
 
@@ -539,11 +539,70 @@ impl RecordShape {
         record
     }
 
+    /// The literal starts that are already a named record's wire: a dict
+    /// literal (or its `dict(...)` call-form) that is the direct argument of
+    /// an ingestion call — `<Record>.from_dict` where the receiver is rooted
+    /// at a name this module binds (a class it declares, or an imported name).
+    /// The class names the shape the wire must satisfy and the call site names
+    /// the ingestion, so "make a class with these fields" has no advice left
+    /// to give.
+    fn wire_literal_starts(exprs: &[&Expr], bindings: &TypeBindings) -> HashSet<ruff_text_size::TextSize> {
+        let mut starts = HashSet::new();
+        for e in exprs {
+            let Expr::Call(c) = e else { continue };
+            if !Self::is_ingestion_call(c, bindings) {
+                continue;
+            }
+            for a in c
+                .arguments
+                .args
+                .iter()
+                .chain(c.arguments.keywords.iter().map(|k| &k.value))
+            {
+                if matches!(a, Expr::Dict(_)) || matches!(a, Expr::Call(inner) if Self::is_dict_call(inner)) {
+                    starts.insert(a.range().start());
+                }
+            }
+        }
+        starts
+    }
+
+    /// The call is an ingestion into a type this module can name: its method
+    /// is a from_dict, and the receiver's root is a bound name. A receiver the
+    /// module does not bind (a parameter, `self`) names no record, so its
+    /// literal keeps the finding.
+    fn is_ingestion_call(c: &ExprCall, bindings: &TypeBindings) -> bool {
+        let Expr::Attribute(attr) = c.func.as_ref() else {
+            return false;
+        };
+        if !Self::is_from_dict_name(attr.attr.as_str()) {
+            return false;
+        }
+        base_name_of(&attr.value).is_some_and(|root| bindings.names.contains(&root))
+    }
+
+    /// The literal's call-form twin: `dict(a=1, b=x)`.
+    fn is_dict_call(c: &ExprCall) -> bool {
+        match c.func.as_ref() {
+            Expr::Name(n) => n.id.as_str() == "dict",
+            Expr::Attribute(a) => a.attr.as_str() == "dict",
+            _ => false,
+        }
+    }
+
     /// The dict-literal scan: SHAPE, not position, defines a record — every
     /// expression container is descended (call arguments included; the old
     /// "inline arguments are maps" carve-out hid wire-format construction sites).
     /// Spread merges ({**base, ...}) update an existing shape and are not records.
-    fn record_literal_scan(e: &Expr, source: &str, bindings: &TypeBindings, found: &mut Vec<RecordHit>) {
+    /// `wire_starts` holds the literals a record's own from_dict receives: the
+    /// class names their shape, so those are not unnamed records.
+    fn record_literal_scan(
+        e: &Expr,
+        source: &str,
+        bindings: &TypeBindings,
+        wire_starts: &HashSet<ruff_text_size::TextSize>,
+        found: &mut Vec<RecordHit>,
+    ) {
         match e {
             Expr::Dict(d) => {
                 if d.items.iter().any(|it| it.key.is_none()) {
@@ -561,7 +620,7 @@ impl RecordShape {
                 // identity, not a record. A collection/call/name/attribute value
                 // keeps the finding (the dict holds shape).
                 let scalar_map = d.items.iter().all(|it| Self::is_scalar_literal(&it.value));
-                if Self::is_literal_record(d, &keys, scalar_map) {
+                if Self::is_literal_record(d, &keys, scalar_map) && !wire_starts.contains(&d.range().start()) {
                     let record = Self::literal_value_record(d.items.iter().map(|it| &it.value), bindings);
                     found.push(RecordHit {
                         line: Source::line_of(source, d.range().start()),
@@ -571,50 +630,46 @@ impl RecordShape {
                     });
                 }
                 for it in &d.items {
-                    Self::record_literal_scan(&it.value, source, bindings, found);
+                    Self::record_literal_scan(&it.value, source, bindings, wire_starts, found);
                 }
             }
             Expr::List(l) => {
                 for elt in &l.elts {
-                    Self::record_literal_scan(elt, source, bindings, found);
+                    Self::record_literal_scan(elt, source, bindings, wire_starts, found);
                 }
             }
             Expr::Tuple(t) => {
                 for elt in &t.elts {
-                    Self::record_literal_scan(elt, source, bindings, found);
+                    Self::record_literal_scan(elt, source, bindings, wire_starts, found);
                 }
             }
             Expr::Set(s) => {
                 for elt in &s.elts {
-                    Self::record_literal_scan(elt, source, bindings, found);
+                    Self::record_literal_scan(elt, source, bindings, wire_starts, found);
                 }
             }
             Expr::If(ie) => {
-                Self::record_literal_scan(&ie.body, source, bindings, found);
-                Self::record_literal_scan(&ie.orelse, source, bindings, found);
+                Self::record_literal_scan(&ie.body, source, bindings, wire_starts, found);
+                Self::record_literal_scan(&ie.orelse, source, bindings, wire_starts, found);
             }
-            Expr::ListComp(c) => Self::record_literal_scan(&c.elt, source, bindings, found),
-            Expr::SetComp(c) => Self::record_literal_scan(&c.elt, source, bindings, found),
-            Expr::Generator(c) => Self::record_literal_scan(&c.elt, source, bindings, found),
+            Expr::ListComp(c) => Self::record_literal_scan(&c.elt, source, bindings, wire_starts, found),
+            Expr::SetComp(c) => Self::record_literal_scan(&c.elt, source, bindings, wire_starts, found),
+            Expr::Generator(c) => Self::record_literal_scan(&c.elt, source, bindings, wire_starts, found),
             Expr::DictComp(c) => {
                 if let Some(k) = &c.key {
-                    Self::record_literal_scan(k, source, bindings, found);
+                    Self::record_literal_scan(k, source, bindings, wire_starts, found);
                 }
-                Self::record_literal_scan(&c.value, source, bindings, found);
+                Self::record_literal_scan(&c.value, source, bindings, wire_starts, found);
             }
-            Expr::Lambda(l) => Self::record_literal_scan(&l.body, source, bindings, found),
+            Expr::Lambda(l) => Self::record_literal_scan(&l.body, source, bindings, wire_starts, found),
             Expr::Call(c) => {
                 // dict(a=1, b=x) is the literal's call-form twin — a record built
                 // through a call so the literal-only scan could be dodged.
-                let is_dict = match c.func.as_ref() {
-                    Expr::Name(n) => n.id.as_str() == "dict",
-                    Expr::Attribute(a) => a.attr.as_str() == "dict",
-                    _ => false,
-                };
+                let is_dict = Self::is_dict_call(c);
                 if is_dict {
                     let kwargs = &c.arguments.keywords;
                     let scalar_map = kwargs.iter().all(|k| Self::is_scalar_literal(&k.value));
-                    if kwargs.len() >= 2 && !scalar_map {
+                    if kwargs.len() >= 2 && !scalar_map && !wire_starts.contains(&c.range().start()) {
                         let keys: Vec<String> = kwargs
                             .iter()
                             .filter_map(|k| k.arg.as_ref().map(|n| n.id.to_string()))
@@ -631,10 +686,10 @@ impl RecordShape {
                 // uniform descent: EVERY call's inline arguments are expressions
                 // like any other container's
                 for a in &c.arguments.args {
-                    Self::record_literal_scan(a, source, bindings, found);
+                    Self::record_literal_scan(a, source, bindings, wire_starts, found);
                 }
                 for k in &c.arguments.keywords {
-                    Self::record_literal_scan(&k.value, source, bindings, found);
+                    Self::record_literal_scan(&k.value, source, bindings, wire_starts, found);
                 }
             }
             _ => {}
@@ -651,7 +706,13 @@ impl RecordShape {
         format!("{}, … (+{})", keys[..MAX].join(", "), keys.len() - MAX)
     }
 
-    /// G2: the module's class names that carry a from_dict method — a union
+    /// The ingestion edge's name: the class-side declaration and the call
+    /// site read the same test, so the two cannot drift apart.
+    fn is_from_dict_name(name: &str) -> bool {
+        name.to_lowercase().contains("from_dict")
+    }
+
+    /// G2: the module's classes that carry a from_dict method — a union
     /// `X | dict` blending one of these with the wire dict hides which shape a
     /// caller passes; the union message directs the ingestion at entry.
     fn module_from_dict_class_names(body: &[Stmt]) -> HashSet<String> {
@@ -662,7 +723,7 @@ impl RecordShape {
                 let carries = c
                     .body
                     .iter()
-                    .any(|m| matches!(m, Stmt::FunctionDef(f) if f.name.to_lowercase().contains("from_dict")));
+                    .any(|m| matches!(m, Stmt::FunctionDef(f) if Self::is_from_dict_name(f.name.as_str())));
                 if carries {
                     out.insert(c.name.to_string());
                 }
@@ -702,7 +763,7 @@ impl RecordShape {
                 let carries = c
                     .body
                     .iter()
-                    .any(|m| matches!(m, Stmt::FunctionDef(f) if f.name.to_lowercase().contains("from_dict")));
+                    .any(|m| matches!(m, Stmt::FunctionDef(f) if Self::is_from_dict_name(f.name.as_str())));
                 if carries {
                     return true;
                 }
@@ -1082,31 +1143,34 @@ impl RecordShape {
     /// The literal arm: every dict literal anywhere in the module, in statement
     /// order. Dedupe is the emit step's job.
     fn record_literals(body: &[Stmt], source: &str, bindings: &TypeBindings) -> Vec<RecordHit> {
+        // the ingestion wires are found before any literal is judged: the same
+        // node reaches the scan twice (through its call and on its own), and
+        // both visits must see the exemption.
+        let exprs = Self::module_exprs(body);
+        let wire_starts = Self::wire_literal_starts(&exprs, bindings);
         let mut found: Vec<RecordHit> = Vec::new();
-        // descend EVERY node (function bodies included) — each Expr feeds the
-        // scan, which recurses internally through containers
+        for e in exprs {
+            Self::record_literal_scan(e, source, bindings, &wire_starts, &mut found);
+        }
+        found
+    }
+
+    /// Every expression the literal arm judges, in statement order: each
+    /// statement's direct expressions, with function and class bodies
+    /// descended.
+    fn module_exprs(body: &[Stmt]) -> Vec<&Expr> {
+        let mut out: Vec<&Expr> = Vec::new();
         let mut sq: Vec<&Stmt> = body.iter().collect();
         let mut si = 0usize;
         while si < sq.len() {
-            // descend ALL statement kinds incl. function/class bodies
+            out.extend(stmt_exprs(sq[si]));
             match sq[si] {
-                Stmt::FunctionDef(f) => {
-                    let fd_stmt = Stmt::FunctionDef(f.clone());
-                    for e in stmt_exprs(&fd_stmt) {
-                        Self::record_literal_scan(e, source, bindings, &mut found);
-                    }
-                    sq.extend(f.body.iter());
-                }
-                _ => {
-                    for e in stmt_exprs(sq[si]) {
-                        Self::record_literal_scan(e, source, bindings, &mut found);
-                    }
-                    push_stmt_children(sq[si], &mut sq);
-                }
+                Stmt::FunctionDef(f) => sq.extend(f.body.iter()),
+                s => push_stmt_children(s, &mut sq),
             }
             si += 1;
         }
-        found
+        out
     }
 
     /// The literal emit step: one finding per unique (line, col), skipping a
