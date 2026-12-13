@@ -10,6 +10,7 @@
 mod churn;
 mod cohesion;
 mod contract;
+mod contract_index;
 mod coverage;
 mod cycles;
 mod folder_mix;
@@ -648,6 +649,41 @@ mod tests {
         let f = LayerMix::findings(Path::new("/repo"), &c, &["houses/mix.py".to_string()]);
         assert_eq!(f.len(), 1);
         assert_eq!(f[0].file, "houses/mix.py");
+    }
+
+    #[test]
+    fn layer_mix_keys_calls_by_the_exact_source_function() {
+        // `f` and `f_extra` share a prefix. The index must key a call by the
+        // whole qualified name: a prefix (or target) key would read one
+        // function's calls as the other's and name `f` under both layers.
+        let mix = "/repo/houses/mix.py";
+        let pairs = [
+            ("f", "nodes/a.py::t"),
+            ("f_extra", "sheets/b.py::u"),
+            ("g", "nodes/c.py::v"),
+            ("g_extra", "sheets/d.py::w"),
+            ("h", "nodes/e.py::x"),
+            ("h_extra", "sheets/f.py::y"),
+        ];
+        let mut nodes = Vec::new();
+        let mut edges = Vec::new();
+        for (name, target) in pairs {
+            let qn = format!("{mix}::{name}");
+            nodes.push(node("Function", name, &qn, mix, 1, 2, None));
+            edges.push(edge("CALLS", &qn, &format!("/repo/houses/{target}"), mix));
+        }
+        let f = LayerMix::findings(
+            Path::new("/repo"),
+            &contract(nodes, edges),
+            &["houses/mix.py".to_string()],
+        );
+        assert_eq!(f.len(), 1);
+        assert!(f[0].message.contains("houses/nodes (f, g, h)"), "{}", f[0].message);
+        assert!(
+            f[0].message.contains("houses/sheets (f_extra, g_extra, h_extra)"),
+            "{}",
+            f[0].message
+        );
     }
 
     #[test]

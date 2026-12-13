@@ -1,13 +1,13 @@
 //! `layer-mix`: one file whose functions mostly call into different layers.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::finding::Finding;
 
 use super::contract::GraphContract;
+use super::contract_index::ContractIndex;
 use super::graph_paths::GraphPaths;
-use super::node::GNode;
 
 pub(crate) struct LayerMix;
 
@@ -19,25 +19,20 @@ const NAMES_SHOWN: usize = 3;
 impl LayerMix {
     /// File mixes layers — `_layer_mix_actions` / `_layer_mix_for_file`.
     pub fn findings(repo: &Path, contract: &GraphContract, files: &[String]) -> Vec<Finding> {
-        let node_by_qn: HashMap<String, &GNode> =
-            contract.nodes.iter().map(|n| (n.qualified_name.clone(), n)).collect();
+        let index = ContractIndex::build(contract);
         let mut out = Vec::new();
         for rel in files {
             if GraphPaths::is_test_rel(rel) {
                 continue;
             }
             let abs = format!("{}/{}", repo.to_string_lossy(), rel);
-            let fns: Vec<&GNode> = contract
-                .nodes
-                .iter()
-                .filter(|n| n.file_path == abs && matches!(n.kind.as_str(), "Function" | "Method"))
-                .collect();
+            let fns = index.functions_in(&abs);
             if fns.len() < FNS_MIN {
                 continue;
             }
             let mut layers: BTreeMap<String, Vec<String>> = BTreeMap::new();
             for n in fns {
-                if let Some(layer) = contract.dominant_callee(repo, &n.qualified_name, rel, &node_by_qn) {
+                if let Some(layer) = index.dominant_callee(repo, &n.qualified_name, rel) {
                     layers
                         .entry(layer)
                         .or_default()
